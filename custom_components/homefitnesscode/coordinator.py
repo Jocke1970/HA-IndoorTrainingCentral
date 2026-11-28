@@ -45,6 +45,8 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         self.maintenance = Maintenance()
         self._maintenance_store = Store(hass, 1, f'{DOMAIN}.maintenance.{entry.entry_id}')
         self._maintenance_loaded = False
+        self._auto_arm_task = None
+        self._auto_arm_attempted = False
 
     def select_hr_source(self):
         journal = self.workouts
@@ -95,6 +97,50 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         await self._maintenance_store.async_save(self.maintenance.data)
         self.async_set_updated_data({**self.data, **self._maintenance_snapshot()})
 
+    def _can_auto_arm(self):
+        transport = self.transport
+        return (transport.machine_type == "treadmill" and transport.connected
+                and transport.has_control and self.workouts.active
+                and not self.workouts.paused
+                and self.data.get("session_status") not in ("safety_stop", "reset", "paused", "stopped", "disconnected")
+                and bool(transport._motion_at)
+                and 0 <= asyncio.get_running_loop().time() - transport._motion_at <= 3)
+
+    def lock_treadmill_control(self):
+        if self.transport.machine_type != "treadmill":
+            return
+        self.transport.armed = False
+        self._auto_arm_attempted = False
+        if self._auto_arm_task and not self._auto_arm_task.done():
+            self._auto_arm_task.cancel()
+        self.targets.clear()
+
+    async def _auto_arm(self):
+        try:
+            if not self._can_auto_arm():
+                return
+            await self.transport.arm()
+            if not self._can_auto_arm():
+                self.transport.armed = False
+            self.async_set_updated_data({**self.data, "armed": self.transport.armed})
+        except asyncio.CancelledError:
+            self.transport.armed = False
+            raise
+        except Exception as err:
+            self.transport.armed = False
+            _LOGGER.debug("Automatic FTMS control request denied: %s", err)
+        finally:
+            self._auto_arm_task = None
+
+    def _sync_treadmill_control(self):
+        if self.transport.machine_type != "treadmill":
+            return
+        if not self._can_auto_arm():
+            self.lock_treadmill_control()
+        elif not self.transport.armed and not self._auto_arm_attempted and self._auto_arm_task is None:
+            self._auto_arm_attempted = True
+            self._auto_arm_task = self.hass.async_create_task(self._auto_arm())
+
     def _received(self, values: dict[str, Any]) -> None:
         machine = self.transport.machine_type or self.data["machine_type"]
         status = observed_session_status(
@@ -117,6 +163,10 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
             "armed": self.transport.armed, "machine_type": machine,
             "session_status": status,
         })
+        if machine == "treadmill":
+            self._sync_treadmill_control()
+            if self.data.get("armed") != self.transport.armed:
+                self.async_set_updated_data({**self.data, "armed": self.transport.armed})
 
     def _disconnected(self) -> None:
         self.maintenance.interrupt()
@@ -124,6 +174,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
             self._schedule_maintenance_save()
         self.targets.clear()  # no stale commands after reconnect
         self.workouts.close("bluetooth_disconnected")
+        self.lock_treadmill_control()
         self.async_set_updated_data({
             **self.data, "connected": False, "armed": False,
             "session_status": "disconnected",
@@ -131,6 +182,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict:
         self.workouts.tick()
+        self._sync_treadmill_control()
         if self._maintenance_loaded and self.data.get('machine_type') == 'treadmill':
             self.data = {**self.data, **self._maintenance_snapshot()}
             self._schedule_maintenance_save()
@@ -181,7 +233,11 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
 
     async def command(self, action: str) -> None:
         if action == "arm":
+            if self.transport.machine_type == "treadmill" and not self._can_auto_arm():
+                raise PermissionError("Physical treadmill workout required")
             await self.transport.arm()
+            if self.transport.machine_type == "treadmill" and not self._can_auto_arm():
+                self.lock_treadmill_control()
         else:
             await self.transport.session(action)
         session_states = {"start": "running", "pause": "paused", "stop": "stopped"}
@@ -189,6 +245,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
                        if action in session_states else {})
 
     async def shutdown(self) -> None:
+        self.lock_treadmill_control()
         await self.transport.disconnect()
         await self.workouts.shutdown()
         if self._maintenance_loaded and self.data.get('machine_type') == 'treadmill':
