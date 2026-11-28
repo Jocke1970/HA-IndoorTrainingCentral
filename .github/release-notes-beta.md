@@ -1,12 +1,10 @@
-## 2026.11.0b16 — training archive and mobile display
+## 2026.11.0b17 — automatic workout setup and compact UI
 
-- Official Garmin FIT SDK encoder/decoder; automatic and retrospective treadmill FIT export.
-- Native and fēnix 7 Pro export identities (Garmin Connect training metrics not guaranteed).
-- Estimated MET developer fields, recorded HR and RR intervals.
-- Activity-based pause detection, pause decision popup, physical resume, active versus elapsed time.
-- Configurable treadmill inactivity threshold; shared activity detector for cycling and rowing (full journals pending).
-- Separate Training, History and Settings views, mobile display, optional fullscreen and screen wake lock.
-- Persistent session names, FIT downloads and optional retention of raw JSONL. Default: keep raw data. Existing files are not retroactively pruned.
-- No changes to Bluetooth transport or remote-start safety policy.
+- Collapsible machine tiles; green connected state and distinct selected border; no default machine selection unless explicitly configured.
+- Hide live metrics and controls for disconnected equipment; retain history and settings.
+- Automatically select a connected heart-rate monitor with recent valid data, prefer a saved sensor if available, and lock the source identity during each workout.
+- Display the actual selected heart-rate source.
+- Automatically request treadmill FTMS control permission during an active workout with fresh physical movement; revoke on inactivity, safety stop, disconnect and manual session completion.
+- No automatic motor start/resume, speed or incline commands. Bike and rower control remain manually armed.
 
-Automated tests: 61 passed on dev before release preparation. Practical Q5, mobile UI and Garmin Connect import tests remain pending. Keep raw retention enabled for initial testing.
+70 Python tests passed on dev, including nine targeted coordinator regression cases; existing UI smoke tests passed. Real Q5/M7, mobile UI and Garmin Connect validation remain pending. Keep JSONL enabled during initial tests.
