@@ -72,6 +72,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
 
     def workout_status(self):
         self.select_hr_source()
+        self._sync_treadmill_control()
         return {**self.workouts.status(), "hr_preference": self.workouts.hr_preference}
 
     def _journal_frame(self, direction, characteristic, payload, **kwargs):
@@ -102,7 +103,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         return (transport.machine_type == "treadmill" and transport.connected
                 and transport.has_control and self.workouts.active
                 and not self.workouts.paused
-                and self.data.get("session_status") not in ("safety_stop", "reset", "paused", "stopped", "disconnected")
+                and self.data.get("session_status") == "running"
                 and bool(transport._motion_at)
                 and 0 <= asyncio.get_running_loop().time() - transport._motion_at <= 3)
 
@@ -168,6 +169,11 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
             if self.data.get("armed") != self.transport.armed:
                 self.async_set_updated_data({**self.data, "armed": self.transport.armed})
 
+    def finish_workout(self):
+        self.workouts.close("manual")
+        self.lock_treadmill_control()
+        self.async_set_updated_data({**self.data, "armed": self.transport.armed})
+
     def _disconnected(self) -> None:
         self.maintenance.interrupt()
         if self._maintenance_loaded and self.data.get('machine_type') == 'treadmill':
@@ -222,6 +228,9 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         return lower, upper, max(step, 0.1)
 
     async def set_target(self, kind: str, value: float) -> None:
+        if self.transport.machine_type == "treadmill" and not self._can_auto_arm():
+            self.lock_treadmill_control()
+            raise PermissionError("Active physical treadmill workout required")
         if not self.can_target(kind):
             raise ValueError("This machine does not advertise target control")
         lower, upper, _step = self.limits(kind)
