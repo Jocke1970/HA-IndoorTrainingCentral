@@ -29,7 +29,7 @@ This beta is distributed as a GitHub **pre-release**, not from the development b
 1. In Home Assistant go to **Settings → Marketplace → Add from link**.
 2. Add `https://github.com/Jocke1970/HA-IndoorTrainingCentral` as an **Integration**.
 3. Open HA-IndoorTrainingCentral in Marketplace and enable **Pre-release**.
-4. Install the newest `2026.11.0bN` pre-release (currently `2026.11.0b16`), not the `main` branch.
+4. Install the newest `2026.11.0bN` pre-release (currently `2026.11.0b17`), not the `main` branch.
 5. Open **Settings → Devices & services** and configure HA-IndoorTrainingCentral.
 6. For new dashboards, register `/indoor-training-central/indoor-training-central-card.js` as a JavaScript module and add:
 
@@ -182,3 +182,7 @@ Se [docs/workout-journal.md](docs/workout-journal.md) för testförfarande och f
 ## Workout archive and training display (b16)
 
 The treadmill journal now exports Garmin FIT activities using the official Garmin FIT SDK, including timer events, recorded heart rate/RR intervals and estimated MET developer fields. Choose the native or fēnix 7 Pro identity in Settings; Garmin Connect training metrics are not guaranteed. Training, History and Settings are separate views. The optional training display requests fullscreen and screen wake lock where supported. Confirmed inactivity triggers a pause decision; physical motion resumes the same pass. The default threshold is 15 seconds, configurable per treadmill. Raw JSONL is retained by default; opting out affects future completed workouts only, after verified FIT and summary storage. Keep JSONL during initial real-world testing. Cycling and rowing activity detection is covered by unit tests, but their complete workout journals are not implemented yet.
+
+## b17 — simpler machine selection and automatic workout setup
+
+Machine tiles show green when connected; select a tile to expand it or select it again to collapse. No machine is selected by default unless explicitly configured. Disconnected equipment retains access to history and settings without live controls. Treadmill HR selection defaults to automatic, choosing a connected band with fresh data; an optional saved preference has fallback, and source identity is locked for the session. Treadmill control permission is requested automatically only during fresh observed physical movement and an active workout. Motor start/resume remains disabled; permission is revoked on stopping, pause, disconnect or manual journal completion. Hardware validation of this new behavior is pending.

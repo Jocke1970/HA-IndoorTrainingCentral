@@ -49,7 +49,7 @@ async def ws_workouts(
         except (OSError, ValueError, TypeError) as err:
             connection.send_error(msg["id"], "fit_error", str(err)[:160])
             return
-        connection.send_result(msg["id"], journal.status())
+        connection.send_result(msg["id"], state.workout_status())
         return
     if msg["action"] == "rename":
         session = next((x for x in journal.history if x.get("id") == msg.get("session_id")), None)
@@ -62,7 +62,7 @@ async def ws_workouts(
             connection.send_error(msg["id"], "rename_error", str(err)[:160])
             return
         session.update(updated)
-        connection.send_result(msg["id"], journal.status())
+        connection.send_result(msg["id"], state.workout_status())
         return
     if msg["action"] == "fit_download":
         session = next((x for x in journal.history if x.get("id") == msg.get("session_id")), None)
@@ -80,20 +80,24 @@ async def ws_workouts(
     if msg["action"] == "hr_source":
         source = msg.get("hr_source", "")
         band = hass.data.get(DOMAIN, {}).get(source)
-        if source and (band is None or band.data.get("machine_type") != "heart_rate_monitor"):
+        if source and source != "__auto__" and (band is None or band.data.get("machine_type") != "heart_rate_monitor"):
             connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Invalid heart rate source")
             return
         if journal.active:
             connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Heart rate source locked during workout")
             return
-        state.hr_preference = source
+        try:
+            await journal.set_hr_preference(None if source == "__auto__" else source)
+        except (OSError, ValueError) as err:
+            connection.send_error(msg["id"], "hr_error", str(err)[:160])
+            return
     elif msg["action"] == "keep_paused":
         journal.keep_paused()
     elif msg["action"] == "save":
-        journal.close("manual")
+        state.finish_workout()
     else:
         journal.tick()
-    connection.send_result(msg["id"], journal.status())
+    connection.send_result(msg["id"], state.workout_status())
 
 
 def _rename_session(directory, session, name):

@@ -175,8 +175,8 @@
       ".head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}",
       ".device-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:9px}",
       ".device-tab{display:flex;align-items:flex-start;gap:9px;text-align:left;min-width:0;padding:12px;border:1px solid var(--divider-color);border-radius:11px;background:var(--card-background-color);transition:border-color .15s,background .15s}",
-      ".device-tab.is-selected{border:2px solid var(--primary-color);padding:11px;background:color-mix(in srgb,var(--primary-color) 7%,var(--card-background-color))}",
-      ".device-tab:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}",
+      ".device-tab.is-selected{border:2px solid var(--primary-color);padding:11px;background:var(--card-background-color)}",
+      ".device-tab.is-connected{background:color-mix(in srgb,var(--success-color,#16a34a) 14%,var(--card-background-color));border-color:var(--success-color,#16a34a)}.device-tab.is-connected.is-selected{border-color:var(--primary-color)}[data-live-training][hidden],[data-offline-training][hidden],[data-machine-content][hidden]{display:none!important}.device-tab:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}",
       ".device-tab-icon{font-size:20px;line-height:1.2;flex:0 0 24px}",
       ".device-tab-body{display:grid;gap:3px;min-width:0;flex:1}",
       ".device-tab-title{font-size:13px;font-weight:700;line-height:1.3}",
@@ -285,7 +285,7 @@
         '<div class="ftms-step-actions"><button type="button" data-step-kind="incline" data-step-direction="-1" disabled aria-label="Minska lutningen med 1 procentenhet">−</button>'+
         '<span class="ftms-step-display"><span data-step-value="incline">–</span> %</span>'+
         '<button type="button" data-step-kind="incline" data-step-direction="1" disabled aria-label="Öka lutningen med 1 procentenhet">+</button></div></div></div>'+
-        '<div class="ftms-lock" data-ftms-lock>Starta bandet på löpbandets konsol och aktivera styrning.</div>'+
+        '<div class="ftms-lock" data-ftms-lock>Starta bandet på löpbandets konsol – styrbehörighet begärs automatiskt.</div>'+
         '<p class="ftms-note">Start och återstart sker endast på löpbandets konsol. När Q5 rapporterar rörelse går det att ändra hastighet och lutning direkt med ±, utan bekräftelser. Stopp är inte ett nödstopp; använd säkerhetsnyckeln vid fara.</p>'+
         '<details class="ftms-advanced"><summary>Avancerat · exakta FTMS-målvärden</summary>'+
         '<div class="controls">'+targets+'</div></details></div>'):"";
@@ -320,35 +320,35 @@
         '<p class="capture-detail">Inspelningen hålls tillfälligt i HA-minnet. Exportera innan integrationen startas om. Endast administratörer kan använda funktionen.</p></div></details>';
       const trainPanel=(type==="headwind"||type==="auto")?"":(
         '<section class="stats">'+tiles+'</section><section class="panel"><h3>Styrning</h3>'+
-        '<p class="note">Manuell aktivering krävs. Ingen automatisk start efter återanslutning.</p>'+
+        '<p class="note">Styrbehörighet begärs automatiskt för löpband vid fysisk träning. Övriga maskiner kräver manuell aktivering. Ingen automatisk motorstart.</p>'+
         '<div class="actions">'+actions+'</div>'+
         (type==="treadmill"?ftmsTest:'<div class="controls">'+targets+'</div>')+
         '<div class="message" aria-live="polite"></div></section>'
       );
       this.shadowRoot.innerHTML='<style>'+this.styleText()+'</style><ha-card><div class="root">'+
         '<header class="head"><div><div class="kicker">HA-INDOORTRAININGCENTRAL</div>'+
-        '<h2 class="machine-heading">'+(type==="treadmill"?'<span class="machine-runner" data-machine-runner aria-hidden="true">🏃</span>':"")+
-        esc(d.name)+'</h2></div></header>'+
+        '</div></header>'+
         '<nav class="device-nav" aria-label="Välj träningsmaskin">'+tabs+'</nav>'+
-        '<nav class="view-nav" aria-label="Välj vy"><button data-view="training">Träning</button><button data-view="history">Historik</button><button data-view="settings">⚙ Inställningar</button></nav>'+
-        '<div data-view-panel="training"><div class="actions"><button data-display-mode>Träningsdisplay</button><span class="note" data-display-status hidden></span></div><div data-hr-reading aria-live="polite">– bpm</div>'+trainPanel+fanPanel+workoutPanel+'</div>'+
+        '<div data-machine-content'+(key?'':' hidden')+'><nav class="view-nav" aria-label="Välj vy"><button data-view="training">Träning</button><button data-view="history">Historik</button><button data-view="settings">⚙ Inställningar</button></nav>'+
+        '<div data-view-panel="training"><p class="note" data-offline-training hidden>Maskinen är frånkopplad.</p><div data-live-training><div class="actions"><button data-display-mode>Träningsdisplay</button><span class="note" data-display-status hidden></span></div><div data-hr-reading aria-live="polite">– bpm</div>'+trainPanel+fanPanel+'</div>'+workoutPanel+'</div>'+
         '<div data-view-panel="history">'+historyPanel+'</div>'+
         '<div data-view-panel="settings"><section class="panel"><h3>♥ Pulskälla</h3><select data-hr-source aria-label="Pulskälla"></select></section>'+settingsPanel+capturePanel+
         '<footer class="foot"><span data-protocol>Protokoll: –</span><span data-arm>Låst</span></footer></div>'+
-        '</div></ha-card>';
+        '</div></div></ha-card>';
       this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{this.currentView=b.dataset.view;void this.exitDisplayMode();}));
       this.shadowRoot.querySelector('[data-display-mode]')?.addEventListener('click',()=>{void (this.displayMode?this.exitDisplayMode():this.enterDisplayMode());});
       this.paintViews();
       this.shadowRoot.querySelectorAll('[data-device-key]').forEach(button=>button.addEventListener('click',()=>{
         const id=button.dataset.deviceKey;
-        if(!groups[id]||id===this.chosen)return;
-        this.chosen=id;
+        if(!groups[id])return;
+        this.chosen=id===this.chosen?null:id;
+        this.currentView="training";
         this.signature="";
         this.draw();
         void this.refreshWorkout();
         void this.refreshCapture();
       }));
-      this.shadowRoot.querySelector("[data-hr-source]")?.addEventListener("change",e=>{const source=e.target.value;const key=this.chosen;if(this.deviceType(this.collect()[key])==="treadmill"){this.h.callWS({type:"homefitnesscode/workouts",entry_id:key,action:"hr_source",hr_source:source}).then(()=>{this.hrSource=source;this.draw();}).catch(err=>{this.message(err?.message||String(err));this.draw();});}else{this.hrSource=source;this.draw();}});
+      this.shadowRoot.querySelector("[data-hr-source]")?.addEventListener("change",e=>{const source=e.target.value;const key=this.chosen;if(this.deviceType(this.collect()[key])==="treadmill"){this.h.callWS({type:"homefitnesscode/workouts",entry_id:key,action:"hr_source",hr_source:source}).then(result=>{(this._workoutStates??={})[key]=result;this.draw();}).catch(err=>{this.message(err?.message||String(err));this.draw();});}else{this.hrSource=source;this.draw();}});
       this.shadowRoot.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>this.action(b.dataset.action)));
       this.shadowRoot.querySelectorAll('[data-set]').forEach(b=>b.addEventListener('click',()=>this.setTarget(b.dataset.set)));
       this.shadowRoot.querySelectorAll('[data-step-kind]').forEach(b=>
@@ -370,7 +370,7 @@
       this.shadowRoot.querySelector('[data-retain-raw]')?.addEventListener('change',e=>{if(!e.target.checked&&!window.confirm('Framtida färdiga pass behåller endast FIT och sammanfattning. Vill du fortsätta?')){e.target.checked=true;return;}this.updateWorkout('fit_settings',{retain_raw:e.target.checked});});
       this.paintCapture();
       this.paintWorkout();
-      this.signature=key+':'+type+':'+this.visibleDeviceIds(groups).join(',')+':'+Object.keys(groups[key]).sort().join(',')+':'+this.fans().map(([id])=>id).join(',');
+      this.signature=key+':'+type+':'+this.visibleDeviceIds(groups).join(',')+':'+Object.keys(groups[key]||{}).sort().join(',')+':'+this.fans().map(([id])=>id).join(',');
     }
     async acquireWakeLock(){
       if(!this.displayMode||this._wakeLock||this._wakeLockPending||!navigator.wakeLock||document.visibilityState!=="visible")return;
@@ -416,9 +416,9 @@
       if(!this.shadowRoot)this.attachShadow({mode:"open"});
       const groups=this.collect(),ids=this.visibleDeviceIds(groups);
       if(!ids.length){this.shadowRoot.innerHTML='<ha-card><div style="padding:22px">Inga maskiner registrerade. Konfigurera HA-IndoorTrainingCentral först.</div></ha-card>';this.signature="";return;}
-      const key=ids.includes(this.chosen)?this.chosen:ids[0];this.chosen=key;
-      const g=groups[key];
-      const type=this.deviceType(g);
+      const key=ids.includes(this.chosen)?this.chosen:null;this.chosen=key;
+      const g=groups[key]||{};
+      const type=key?this.deviceType(g):"auto";
       if(this.signature!==key+':'+type+':'+ids.join(',')+':'+Object.keys(g).sort().join(',')+':'+this.fans().map(([id])=>id).join(','))this.shell(key,type,groups);
       const connection=this.connectionStatus(g);
       const connected=connection.kind==="connected",armed=this.value(g,"armed")==="on";
@@ -427,6 +427,7 @@
         if(!group)continue;
         const status=this.connectionStatus(group);
         button.classList.toggle("is-selected",button.dataset.deviceKey===key);
+        button.classList.toggle("is-connected",status.kind==="connected");
         button.setAttribute("aria-pressed",button.dataset.deviceKey===key?"true":"false");
         button.setAttribute("aria-label", (defs[this.deviceType(group)]?.name||defs.auto.name)+
           ": "+this.deviceName(group)+", "+status.label+
@@ -436,21 +437,27 @@
         button.querySelector(".device-tab-status-text").textContent=
           status.label+(status.detail?" · "+status.detail:"");
       }
+      if(!key)return;
+      const training=this.shadowRoot.querySelector('[data-live-training]');
+      if(training)training.hidden=!connected;
+      const offline=this.shadowRoot.querySelector('[data-offline-training]');
+      if(offline)offline.hidden=connected;
       this.shadowRoot.querySelector('[data-machine-runner]')?.classList.toggle("is-moving",this.moving(g));
       this.shadowRoot.querySelector('[data-protocol]').textContent="Protokoll: "+(this.value(g,"protocol")||"–");
       this.shadowRoot.querySelector('[data-arm]').textContent=type==="headwind"?"Fläktstyrning separat":(armed?"Styrning aktiverad":"Styrning låst");
       const hrSelect=this.shadowRoot.querySelector("[data-hr-source]");
       const hrBands=Object.entries(groups).filter(([,v])=>this.deviceType(v)==="heart_rate_monitor");
       if(hrSelect){
-        const options='<option value="">Träningsmaskinen</option>'+hrBands.map(([id,v])=>'<option value="'+esc(id)+'">'+esc(this.deviceName(v))+'</option>').join("");
+        const options='<option value="__auto__">Automatiskt</option><option value="">Träningsmaskinen</option>'+hrBands.map(([id,v])=>'<option value="'+esc(id)+'">'+esc(this.deviceName(v))+'</option>').join("");
         if(hrSelect._options!==options){hrSelect.innerHTML=options;hrSelect._options=options;}
         const workout=this._workoutStates?.[key];
         hrSelect.disabled=type==="treadmill"&&!!workout?.active;
-        hrSelect.value=hrSelect.disabled?(workout.hr_source_id||""):(this.hrSource??hrBands[0]?.[0]??"");
-        const source=hrSelect.value?groups[hrSelect.value]:g;
+        hrSelect.value=type==="treadmill"?(workout?.hr_preference??"__auto__"):(this.hrSource??"__auto__");
+        const selected=type==="treadmill"?workout?.hr_source_id:(hrSelect.value==="__auto__"?hrBands.find(([,v])=>this.value(v,"connected")==="on"&&Number(this.value(v,"heart_rate_bpm"))>0)?.[0]:hrSelect.value);
+        const source=selected?groups[selected]:g;
         const pulse=source&&this.value(source,"connected")==="on"?this.display(source,"heart_rate_bpm"):"–";
         const battery=source&&this.value(source,"connected")==="on"?this.display(source,"battery_percent"):"–";
-        this.shadowRoot.querySelector("[data-hr-reading]").textContent=pulse+" bpm"+(hrSelect.value?" · Batteri "+battery+(battery==="–"?"":" %"):"");
+        this.shadowRoot.querySelector("[data-hr-reading]").textContent=pulse+" bpm · "+(selected?(workout?.hr_source_name||this.deviceName(source||{})):"Träningsmaskinen")+(selected?" · Batteri "+battery+(battery==="–"?"":" %"):"");
         this.shadowRoot.querySelectorAll('[data-metric="heart_rate_bpm"]').forEach(el=>el.textContent=pulse);
       }
       this.shadowRoot.querySelectorAll('[data-metric]:not([data-metric="heart_rate_bpm"])').forEach(el=>el.textContent=this.display(g,el.dataset.metric));
@@ -463,7 +470,7 @@
         el.textContent=this.display(g,el.dataset.stepValue==="speed"?"speed_kmh":"incline_percent"));
       const lock=this.shadowRoot.querySelector('[data-ftms-lock]');
       if(lock)lock.textContent=!connected?"Bluetooth frånkopplat – inga FTMS-kommandon möjliga.":
-        !armed?"Aktivera styrning. Start sker endast på löpbandet.":
+        !armed?"Styrning låst – starta bandet fysiskt. Vid nekad behörighet kan du försöka igen manuellt.":
         this.moving(g)?"Bandet rör sig – hastighet och lutning kan ändras med ±.":
         "Starta bandet först på konsolen – ± aktiveras när Q5 rapporterar rörelse.";
       this.shadowRoot.querySelectorAll('[data-step-kind]').forEach(button=>{
@@ -588,7 +595,7 @@
         (this._workoutErrors??={})[key]=err?.message||String(err);
       }finally{
         this._workoutBusy=null;
-        if(this.chosen===key)this.paintWorkout();
+        if(this.chosen===key)this.draw();
       }
     }
     async downloadFit(id){
