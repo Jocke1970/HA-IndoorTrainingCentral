@@ -315,6 +315,7 @@ class WorkoutJournal:
         self.history: list[dict] = []
         self.fit_profile = "native"
         self.retain_raw = True
+        self.hr_preference = None
         self._settings_lock = asyncio.Lock()
         self.active = False
         self.paused = False
@@ -340,7 +341,7 @@ class WorkoutJournal:
         self._saves: set[asyncio.Task] = set()
 
     async def async_prepare(self) -> None:
-        self.fit_profile, idle, self.retain_raw = await asyncio.to_thread(self._load_settings)
+        self.fit_profile, idle, self.retain_raw, self.hr_preference = await asyncio.to_thread(self._load_settings)
         self.activity_monitor.idle_seconds = idle
         self.history = await asyncio.to_thread(_recover, self.directory, self.fit_profile)
         self._worker = asyncio.create_task(self._write_loop())
@@ -352,9 +353,9 @@ class WorkoutJournal:
             idle = settings.get("idle_seconds", 15)
             return (profile if profile in PROFILES else "native",
                     idle if type(idle) is int and 5 <= idle <= 300 else 15,
-                    settings.get("retain_raw") is not False)
+                    settings.get("retain_raw") is not False, settings.get("hr_preference") if isinstance(settings.get("hr_preference"), str) else None)
         except (OSError, ValueError, TypeError, AttributeError):
-            return "native", 15, True
+            return "native", 15, True, None
 
     async def set_fit_profile(self, profile=None, idle_seconds=None, retain_raw=None):
         async with self._settings_lock:
@@ -370,10 +371,20 @@ class WorkoutJournal:
             if self.active and idle != self.activity_monitor.idle_seconds:
                 raise ValueError("Cannot change inactivity threshold during workout")
             await asyncio.to_thread(write_metadata, self.directory / "settings.json",
-                                    {"fit_profile": profile, "retain_raw": retain, "idle_seconds": idle})
+                                    {"fit_profile": profile, "retain_raw": retain, "idle_seconds": idle, "hr_preference": self.hr_preference})
             self.fit_profile = profile
             self.retain_raw = retain
             self.activity_monitor.idle_seconds = idle
+
+    async def set_hr_preference(self, preference):
+        async with self._settings_lock:
+            if self.active:
+                raise ValueError("Heart rate source locked during workout")
+            await asyncio.to_thread(write_metadata, self.directory / "settings.json",
+                                    {"fit_profile": self.fit_profile, "retain_raw": self.retain_raw,
+                                     "idle_seconds": self.activity_monitor.idle_seconds,
+                                     "hr_preference": preference})
+            self.hr_preference = preference
 
     def _enqueue(self, path: Path, item: dict) -> bool:
         if self._queue.full():
