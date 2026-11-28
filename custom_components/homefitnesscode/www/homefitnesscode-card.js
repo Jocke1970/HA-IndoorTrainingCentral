@@ -348,7 +348,7 @@
         void this.refreshWorkout();
         void this.refreshCapture();
       }));
-      this.shadowRoot.querySelector("[data-hr-source]")?.addEventListener("change",e=>{const source=e.target.value;const key=this.chosen;if(this.deviceType(this.collect()[key])==="treadmill"){this.h.callWS({type:"homefitnesscode/workouts",entry_id:key,action:"hr_source",hr_source:source}).then(()=>{this.hrSource=source;this.draw();}).catch(err=>{this.message(err?.message||String(err));this.draw();});}else{this.hrSource=source;this.draw();}});
+      this.shadowRoot.querySelector("[data-hr-source]")?.addEventListener("change",e=>{const source=e.target.value;const key=this.chosen;if(this.deviceType(this.collect()[key])==="treadmill"){this.h.callWS({type:"homefitnesscode/workouts",entry_id:key,action:"hr_source",hr_source:source}).then(result=>{(this._workoutStates??={})[key]=result;this.draw();}).catch(err=>{this.message(err?.message||String(err));this.draw();});}else{this.hrSource=source;this.draw();}});
       this.shadowRoot.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>this.action(b.dataset.action)));
       this.shadowRoot.querySelectorAll('[data-set]').forEach(b=>b.addEventListener('click',()=>this.setTarget(b.dataset.set)));
       this.shadowRoot.querySelectorAll('[data-step-kind]').forEach(b=>
@@ -448,15 +448,16 @@
       const hrSelect=this.shadowRoot.querySelector("[data-hr-source]");
       const hrBands=Object.entries(groups).filter(([,v])=>this.deviceType(v)==="heart_rate_monitor");
       if(hrSelect){
-        const options='<option value="">Träningsmaskinen</option>'+hrBands.map(([id,v])=>'<option value="'+esc(id)+'">'+esc(this.deviceName(v))+'</option>').join("");
+        const options='<option value="__auto__">Automatiskt</option><option value="">Träningsmaskinen</option>'+hrBands.map(([id,v])=>'<option value="'+esc(id)+'">'+esc(this.deviceName(v))+'</option>').join("");
         if(hrSelect._options!==options){hrSelect.innerHTML=options;hrSelect._options=options;}
         const workout=this._workoutStates?.[key];
         hrSelect.disabled=type==="treadmill"&&!!workout?.active;
-        hrSelect.value=hrSelect.disabled?(workout.hr_source_id||""):(this.hrSource??hrBands[0]?.[0]??"");
-        const source=hrSelect.value?groups[hrSelect.value]:g;
+        hrSelect.value=type==="treadmill"?(workout?.hr_preference??"__auto__"):(this.hrSource??"__auto__");
+        const selected=type==="treadmill"?workout?.hr_source_id:(hrSelect.value==="__auto__"?hrBands.find(([,v])=>this.value(v,"connected")==="on"&&Number(this.value(v,"heart_rate_bpm"))>0)?.[0]:hrSelect.value);
+        const source=selected?groups[selected]:g;
         const pulse=source&&this.value(source,"connected")==="on"?this.display(source,"heart_rate_bpm"):"–";
         const battery=source&&this.value(source,"connected")==="on"?this.display(source,"battery_percent"):"–";
-        this.shadowRoot.querySelector("[data-hr-reading]").textContent=pulse+" bpm"+(hrSelect.value?" · Batteri "+battery+(battery==="–"?"":" %"):"");
+        this.shadowRoot.querySelector("[data-hr-reading]").textContent=pulse+" bpm · "+(selected?(workout?.hr_source_name||this.deviceName(source||{})):"Träningsmaskinen")+(selected?" · Batteri "+battery+(battery==="–"?"":" %"):"");
         this.shadowRoot.querySelectorAll('[data-metric="heart_rate_bpm"]').forEach(el=>el.textContent=pulse);
       }
       this.shadowRoot.querySelectorAll('[data-metric]:not([data-metric="heart_rate_bpm"])').forEach(el=>el.textContent=this.display(g,el.dataset.metric));
@@ -594,7 +595,7 @@
         (this._workoutErrors??={})[key]=err?.message||String(err);
       }finally{
         this._workoutBusy=null;
-        if(this.chosen===key)this.paintWorkout();
+        if(this.chosen===key)this.draw();
       }
     }
     async downloadFit(id){
