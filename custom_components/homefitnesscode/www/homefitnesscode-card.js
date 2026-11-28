@@ -285,7 +285,7 @@
         '<div class="ftms-step-actions"><button type="button" data-step-kind="incline" data-step-direction="-1" disabled aria-label="Minska lutningen med 1 procentenhet">−</button>'+
         '<span class="ftms-step-display"><span data-step-value="incline">–</span> %</span>'+
         '<button type="button" data-step-kind="incline" data-step-direction="1" disabled aria-label="Öka lutningen med 1 procentenhet">+</button></div></div></div>'+
-        '<div class="ftms-lock" data-ftms-lock>Starta bandet på löpbandets konsol och aktivera styrning.</div>'+
+        '<div class="ftms-lock" data-ftms-lock>Starta bandet på löpbandets konsol – styrbehörighet begärs automatiskt.</div>'+
         '<p class="ftms-note">Start och återstart sker endast på löpbandets konsol. När Q5 rapporterar rörelse går det att ändra hastighet och lutning direkt med ±, utan bekräftelser. Stopp är inte ett nödstopp; använd säkerhetsnyckeln vid fara.</p>'+
         '<details class="ftms-advanced"><summary>Avancerat · exakta FTMS-målvärden</summary>'+
         '<div class="controls">'+targets+'</div></details></div>'):"";
@@ -320,7 +320,7 @@
         '<p class="capture-detail">Inspelningen hålls tillfälligt i HA-minnet. Exportera innan integrationen startas om. Endast administratörer kan använda funktionen.</p></div></details>';
       const trainPanel=(type==="headwind"||type==="auto")?"":(
         '<section class="stats">'+tiles+'</section><section class="panel"><h3>Styrning</h3>'+
-        '<p class="note">Manuell aktivering krävs. Ingen automatisk start efter återanslutning.</p>'+
+        '<p class="note">Styrbehörighet begärs automatiskt för löpband vid fysisk träning. Övriga maskiner kräver manuell aktivering. Ingen automatisk motorstart.</p>'+
         '<div class="actions">'+actions+'</div>'+
         (type==="treadmill"?ftmsTest:'<div class="controls">'+targets+'</div>')+
         '<div class="message" aria-live="polite"></div></section>'
@@ -470,7 +470,7 @@
         el.textContent=this.display(g,el.dataset.stepValue==="speed"?"speed_kmh":"incline_percent"));
       const lock=this.shadowRoot.querySelector('[data-ftms-lock]');
       if(lock)lock.textContent=!connected?"Bluetooth frånkopplat – inga FTMS-kommandon möjliga.":
-        !armed?"Aktivera styrning. Start sker endast på löpbandet.":
+        !armed?"Styrning låst – starta bandet fysiskt. Vid nekad behörighet kan du försöka igen manuellt.":
         this.moving(g)?"Bandet rör sig – hastighet och lutning kan ändras med ±.":
         "Starta bandet först på konsolen – ± aktiveras när Q5 rapporterar rörelse.";
       this.shadowRoot.querySelectorAll('[data-step-kind]').forEach(button=>{
