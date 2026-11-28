@@ -45,7 +45,6 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         self.maintenance = Maintenance()
         self._maintenance_store = Store(hass, 1, f'{DOMAIN}.maintenance.{entry.entry_id}')
         self._maintenance_loaded = False
-        self.hr_preference = None  # None = automatic; empty string = machine
 
     def select_hr_source(self):
         journal = self.workouts
@@ -62,7 +61,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
                     and isinstance(bpm, (int, float)) and not isinstance(bpm, bool)
                     and math.isfinite(bpm) and 0 < bpm <= 255):
                 bands[key] = state
-        preferred = self.hr_preference
+        preferred = journal.hr_preference
         selected = (None if preferred == "" else
                     preferred if preferred in bands else
                     min(bands, key=lambda key: (-bands[key].transport._hr_at, key)) if bands else None)
@@ -71,7 +70,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
 
     def workout_status(self):
         self.select_hr_source()
-        return {**self.workouts.status(), "hr_preference": self.hr_preference}
+        return {**self.workouts.status(), "hr_preference": self.workouts.hr_preference}
 
     def _journal_frame(self, direction, characteristic, payload, **kwargs):
         journal = self.workouts
