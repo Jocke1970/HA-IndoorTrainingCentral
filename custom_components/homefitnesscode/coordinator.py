@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import asyncio
 from datetime import timedelta
 from typing import Any
@@ -46,14 +47,36 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         self._maintenance_loaded = False
         self.hr_preference = None  # None = automatic; empty string = machine
 
+    def select_hr_source(self):
+        journal = self.workouts
+        if journal.active:
+            return
+        now = asyncio.get_running_loop().time()
+        bands = {}
+        for key, state in self.hass.data.get(DOMAIN, {}).items():
+            if not isinstance(state, HFCState) or state.data.get("machine_type") != "heart_rate_monitor":
+                continue
+            bpm = state.data.get("heart_rate_bpm")
+            stamp = state.transport._hr_at
+            if (state.transport.connected and stamp and 0 <= now - stamp <= 10
+                    and isinstance(bpm, (int, float)) and not isinstance(bpm, bool)
+                    and math.isfinite(bpm) and 0 < bpm <= 255):
+                bands[key] = state
+        preferred = self.hr_preference
+        selected = (None if preferred == "" else
+                    preferred if preferred in bands else
+                    min(bands, key=lambda key: (-bands[key].transport._hr_at, key)) if bands else None)
+        journal.hr_source_id = selected
+        journal.hr_source_name = bands[selected].entry.title if selected else None
+
+    def workout_status(self):
+        self.select_hr_source()
+        return {**self.workouts.status(), "hr_preference": self.hr_preference}
+
     def _journal_frame(self, direction, characteristic, payload, **kwargs):
         journal = self.workouts
         if not journal.active and direction == 'rx' and characteristic.lower().startswith('00002acd'):
-            bands = {key: state for key, state in self.hass.data.get(DOMAIN, {}).items()
-                     if state.data.get('machine_type') == 'heart_rate_monitor'}
-            selected = self.hr_preference if self.hr_preference is not None else next(iter(bands), None)
-            journal.hr_source_id = selected or None
-            journal.hr_source_name = bands[selected].entry.title if selected in bands else None
+            self.select_hr_source()
         journal.on_frame(direction, characteristic, payload, **kwargs)
 
     async def async_prepare_maintenance(self):
