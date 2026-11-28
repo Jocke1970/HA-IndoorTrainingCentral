@@ -94,7 +94,7 @@ async def ws_workouts(
     elif msg["action"] == "keep_paused":
         journal.keep_paused()
     elif msg["action"] == "save":
-        journal.close("manual")
+        state.finish_workout()
     else:
         journal.tick()
     connection.send_result(msg["id"], state.workout_status())
