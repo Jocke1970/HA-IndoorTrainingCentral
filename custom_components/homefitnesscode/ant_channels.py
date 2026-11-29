@@ -85,6 +85,26 @@ class AntChannels(AntReceiver):
                 if self.stop_event.is_set():
                     raise ConnectionError("ANT+ stopping")
                 from openant.base.message import Message
+                codes = (Message.Code.EVENT_TRANSFER_TX_COMPLETED, Message.Code.EVENT_TRANSFER_TX_FAILED)
+                node = channel._node
+                with node._event_cond:
+                    for event in list(node._events):
+                        if event[0] == channel.id and event[2] and event[2][0] in codes:
+                            node._events.remove(event)
+                if not guard():
+                    raise PermissionError("FE-C authorization expired")
                 channel._ant.send_acknowledged_data(channel.id, list(payload))
-                channel.wait_for_event([Message.Code.EVENT_TRANSFER_TX_COMPLETED])
+                deadline = time.monotonic() + 5
+                with node._event_cond:
+                    while time.monotonic() < deadline:
+                        for event in list(node._events):
+                            if event[0] == channel.id and event[2] and event[2][0] in codes:
+                                node._events.remove(event)
+                                if event[2][0] == codes[0]:
+                                    return
+                                raise ConnectionError("FE-C radio transfer failed")
+                        if self.stop_event.is_set():
+                            raise ConnectionError("ANT+ stopping")
+                        node._event_cond.wait(0.2)
+                raise TimeoutError("FE-C radio acknowledgment missing")
             await asyncio.to_thread(send_once)
