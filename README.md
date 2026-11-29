@@ -29,7 +29,7 @@ This beta is distributed as a GitHub **pre-release**, not from the development b
 1. In Home Assistant go to **Settings → Marketplace → Add from link**.
 2. Add `https://github.com/Jocke1970/HA-IndoorTrainingCentral` as an **Integration**.
 3. Open HA-IndoorTrainingCentral in Marketplace and enable **Pre-release**.
-4. Install the newest `2026.11.0bN` pre-release (currently `2026.12.0b1`), not the `main` branch.
+4. Install the newest `2026.11.0bN` pre-release (currently `2026.12.0b2`), not the `main` branch.
 5. Open **Settings → Devices & services** and configure HA-IndoorTrainingCentral.
 6. For new dashboards, register `/indoor-training-central/indoor-training-central-card.js` as a JavaScript module and add:
 
@@ -190,3 +190,7 @@ Machine tiles show green when connected; select a tile to expand it or select it
 ## Experimental ANT+ hardware probe (b1)
 
 Connect an ANT USB stick directly to the HA host. In Developer Tools → Actions, run `homefitnesscode.ant_probe_start`. Wear the HR strap during the 60-second receive-only scan. Inspect `sensor.homefitnesscode_ant_probe` in Developer Tools → States; its `devices` attribute shows ANT device ID/transmission type, BPM, sample count and last valid RR. `homefitnesscode.ant_probe_stop` stops early. OpenANT uses USB access, not a configured tty path. Do not run another ANT application simultaneously. Check HA logs on error. No persistent ANT sensor entities or workout integration in this first diagnostic build.
+
+## Persistent ANT+ heart-rate monitor (b2)
+
+Add another HA-IndoorTrainingCentral integration entry, choose ANT+ HRM, enter the device ID and transmission type from the probe, and choose a name. The shared receiver starts automatically. Existing HR source settings include the new monitor. Select one transport per physical strap; automatic BLE/ANT+ deduplication is not implemented. Stop the diagnostic probe before registering the first permanent sensor. ANT+ FE-C and protocol capture are not implemented yet.
