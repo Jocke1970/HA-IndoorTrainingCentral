@@ -17,7 +17,9 @@ def register_ant_probe(hass):
     def on_sample(identity, sample):
         key = f"{identity[0]}:{identity[1]}"
         previous = samples.get(key, {})
-        samples[key] = {**sample, "rr_interval_ms": sample.get("rr_interval_ms") or previous.get("rr_interval_ms")}
+        samples[key] = {**previous, **sample, "sample_count": previous.get("sample_count", 0) + 1,
+                        "last_seen": asyncio.get_running_loop().time(),
+                        "last_valid_rr_ms": sample.get("rr_interval_ms") or previous.get("last_valid_rr_ms")}
         if not previous:
             _LOGGER.warning("ANT+ HRM discovered: %s", key)
 
@@ -32,7 +34,7 @@ def register_ant_probe(hass):
 
     def publish():
         hass.states.async_set("sensor.homefitnesscode_ant_probe",
-            receiver.status if receiver else "idle",
+            receiver.status[:255] if receiver else "idle",
             {"devices": dict(samples), "device_count": len(samples)})
 
     async def finish():
