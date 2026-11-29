@@ -5,7 +5,8 @@
         "title": "Connect fitness equipment",
         "menu_options": {
           "ble": "Bluetooth LE",
-          "ant": "ANT+ HRM"
+          "ant": "ANT+ HRM",
+          "ant_trainer": "ANT+ FE-C"
         }
       },
       "confirm": {
@@ -32,6 +33,17 @@
           "ant_device_id": "ANT+ Device ID",
           "ant_transmission_type": "Transmission type",
           "name": "Name"
+        }
+      },
+      "ant_trainer": {
+        "title": "Add ANT+ trainer",
+        "description": "Use FE-C device ID and transmission type from the probe. Disable the existing BLE trainer before control.",
+        "data": {
+          "ant_device_id": "ANT+ Device ID",
+          "ant_transmission_type": "Transmission type",
+          "name": "Name",
+          "max_power": "Maximum target power (W)",
+          "max_resistance": "Maximum resistance (%)"
         }
       }
     },
