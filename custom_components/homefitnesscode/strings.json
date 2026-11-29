@@ -2,6 +2,17 @@
   "config": {
     "step": {
       "user": {
+        "title": "Connect fitness equipment",
+        "menu_options": {
+          "ble": "Bluetooth LE",
+          "ant": "ANT+ HRM"
+        }
+      },
+      "confirm": {
+        "title": "HA-IndoorTrainingCentral: add {name}",
+        "description": "Connect this Bluetooth fitness machine?"
+      },
+      "ble": {
         "title": "HA-IndoorTrainingCentral: connect equipment",
         "description": "Choose the equipment and safe remote-control limits.",
         "data": {
@@ -14,9 +25,14 @@
           "max_power": "Maximum ERG power (W)"
         }
       },
-      "confirm": {
-        "title": "HA-IndoorTrainingCentral: add {name}",
-        "description": "Connect this Bluetooth fitness machine?"
+      "ant": {
+        "title": "Add ANT+ heart rate monitor",
+        "description": "Use the device ID and transmission type from the ANT+ probe.",
+        "data": {
+          "ant_device_id": "ANT+ Device ID",
+          "ant_transmission_type": "Transmission type",
+          "name": "Name"
+        }
       }
     },
     "error": {
