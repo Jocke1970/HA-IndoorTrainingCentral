@@ -19,6 +19,7 @@ class AntHub:
         self.members = {}
         self.receiver = None
         self.lock = asyncio.Lock()
+        self.reconfiguring = False
 
     async def attach(self, state):
         async with self.lock:
@@ -34,11 +35,15 @@ class AntHub:
                 if hasattr(state, 'invalidate'):
                     state.invalidate()
                 state.async_set_updated_data({**state.data, 'connected': False, 'armed': False})
-            await self.receiver.stop()
+            self.reconfiguring = True
+            try:
+                await self.receiver.stop()
+            finally:
+                self.reconfiguring = False
         self.ensure_running()
 
     def ensure_running(self):
-        if not self.members or self.hass.data.get(DOMAIN + '_ant_probe_busy'):
+        if self.reconfiguring or not self.members or self.hass.data.get(DOMAIN + '_ant_probe_busy'):
             return
         if self.receiver and self.receiver.thread and self.receiver.thread.is_alive():
             return
@@ -47,7 +52,7 @@ class AntHub:
 
     def on_sample(self, identity, sample):
         state = self.members.get(identity)
-        if state is not None:
+        if state is not None and not self.reconfiguring:
             state.receive(sample)
 
     async def detach(self, state):
