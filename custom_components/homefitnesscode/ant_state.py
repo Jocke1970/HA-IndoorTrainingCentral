@@ -26,7 +26,7 @@ class AntHub:
             self.ensure_running()
 
     def ensure_running(self):
-        if not self.members:
+        if not self.members or self.hass.data.get(DOMAIN + '_ant_probe_busy'):
             return
         if self.receiver and self.receiver.thread and self.receiver.thread.is_alive():
             return
@@ -67,9 +67,9 @@ class AntHeartRateState(DataUpdateCoordinator):
 
     def receive(self, sample):
         bpm = sample.get("heart_rate_bpm")
-        self.transport.connected = True
+        self.transport.connected = bpm is not None
         self.transport._hr_at = asyncio.get_running_loop().time() if bpm is not None else 0.0
-        self.async_set_updated_data({**self.data, **sample, "connected": True})
+        self.async_set_updated_data({**self.data, **sample, "connected": self.transport.connected})
         if bpm is not None:
             for state in tuple(self.hass.data.get(DOMAIN, {}).values()):
                 if state.data.get("machine_type") == "treadmill" and hasattr(state, "workouts"):
