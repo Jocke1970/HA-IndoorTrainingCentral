@@ -19,7 +19,7 @@ class AntChannels(AntReceiver):
             return
         packet = bytes(data)
         # Exact channel filters, plus verify extended identity when supplied.
-        if len(packet) >= 13 and extended_identity(packet) != identity:
+        if len(packet) != 8 and extended_identity(packet) != identity:
             return
         if len(packet) < 8:
             return
