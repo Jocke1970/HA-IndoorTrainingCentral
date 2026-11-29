@@ -55,7 +55,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         now = asyncio.get_running_loop().time()
         bands = {}
         for key, state in self.hass.data.get(DOMAIN, {}).items():
-            if not isinstance(state, HFCState) or state.data.get("machine_type") != "heart_rate_monitor":
+            if state.data.get("machine_type") != "heart_rate_monitor" or not hasattr(state, "transport"):
                 continue
             bpm = state.data.get("heart_rate_bpm")
             stamp = state.transport._hr_at

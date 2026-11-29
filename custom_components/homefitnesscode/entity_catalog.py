@@ -67,6 +67,8 @@ def sensors_for(kind: str, profile: str) -> tuple[str, ...]:
 def targets_for(kind: str, profile: str) -> tuple[str, ...]:
     if profile == "christopeit_wp5000" or kind == "headwind":
         return ()
+    if kind == "bike" and profile == "ant_fec":
+        return ("power", "resistance")
     if kind == "bike" and profile == "tacx_fec":
         return ("power", "incline")
     if kind == "bike" and profile == "auto":

@@ -24,6 +24,10 @@ class HFCEntity(CoordinatorEntity):
             "bike": ("Tacx / FTMS", "Indoor cycle trainer"),
         }
         manufacturer, model = device_specs.get(kind, ("FTMS", "Bluetooth fitness equipment"))
+        if coordinator.entry.data.get("profile") == "ant_hrm":
+            manufacturer, model = "ANT+", "Heart rate monitor"
+        if coordinator.entry.data.get("profile") == "ant_fec":
+            manufacturer, model = "ANT+", "FE-C trainer"
         if kind == "bike" and "FLUX" in coordinator.entry.title.upper():
             manufacturer, model = "Tacx", "FLUX S Smart (T2900S)"
         self._attr_device_info = DeviceInfo(

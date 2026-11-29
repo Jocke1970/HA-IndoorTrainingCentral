@@ -4,7 +4,8 @@ import logging
 import threading
 import time
 
-from .ant_hr import HeartRateReceiver, decode_extended_hr
+from .ant_hr import HeartRateReceiver
+from .ant_fec import extended_identity, decode_fec
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,13 +33,15 @@ class AntReceiver:
     def _packet(self, data):
         if self.stop_event.is_set():
             return
-        decoded = decode_extended_hr(bytes(data))
-        if decoded is None:
+        packet = bytes(data)
+        identity = extended_identity(packet)
+        if identity is None:
             return
-        identity, payload = decoded
+        payload = packet[:8]
         if identity not in self.decoders and len(self.decoders) >= 64:
             return
-        sample = self.decoders.setdefault(identity, HeartRateReceiver()).decode(payload, time.monotonic())
+        sample = (self.decoders.setdefault(identity, HeartRateReceiver()).decode(payload, time.monotonic())
+                  if identity[1] == 120 else decode_fec(payload))
         if sample is not None:
             self.loop.call_soon_threadsafe(self.on_sample, identity, sample)
 

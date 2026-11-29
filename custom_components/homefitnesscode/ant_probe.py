@@ -5,6 +5,7 @@ import logging
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from .ant_receiver import AntReceiver
 from .const import DOMAIN
+from .ant_state import HUB_KEY
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -15,13 +16,13 @@ def register_ant_probe(hass):
     timeout = None
 
     def on_sample(identity, sample):
-        key = f"{identity[0]}:{identity[1]}"
+        key = f"{identity[0]}:{identity[2]}" if identity[1] == 120 else f"{identity[0]}:17:{identity[2]}"
         previous = samples.get(key, {})
-        samples[key] = {**previous, **sample, "sample_count": previous.get("sample_count", 0) + 1,
+        samples[key] = {**previous, **sample, "device_type": identity[1], "device_id": identity[0], "transmission_type": identity[2], "sample_count": previous.get("sample_count", 0) + 1,
                         "last_seen": asyncio.get_running_loop().time(),
                         "last_valid_rr_ms": sample.get("rr_interval_ms") or previous.get("last_valid_rr_ms")}
         if not previous:
-            _LOGGER.warning("ANT+ HRM discovered: %s", key)
+            _LOGGER.warning("ANT+ device discovered: %s", key)
 
     async def stop(_event=None):
         nonlocal receiver, timeout
@@ -30,6 +31,7 @@ def register_ant_probe(hass):
             timeout = None
         if receiver is not None:
             await receiver.stop()
+        hass.data[DOMAIN + '_ant_probe_busy'] = bool(receiver and receiver.thread and receiver.thread.is_alive())
         publish()
 
     def publish():
@@ -49,13 +51,19 @@ def register_ant_probe(hass):
             publish()
         finally:
             timeout = None
+            hass.data[DOMAIN + '_ant_probe_busy'] = bool(receiver and receiver.thread and receiver.thread.is_alive())
 
     async def start(_call):
         nonlocal receiver, timeout
         if timeout is not None or (receiver and receiver.thread and receiver.thread.is_alive()):
             return
+        hub = hass.data.get(HUB_KEY)
+        if hub and (hub.members or (hub.receiver and hub.receiver.thread and hub.receiver.thread.is_alive())):
+            _LOGGER.warning("ANT+ probe unavailable while permanent sensors own USB receiver")
+            return
         samples.clear()
         receiver = AntReceiver(asyncio.get_running_loop(), on_sample)
+        hass.data[DOMAIN + '_ant_probe_busy'] = True
         receiver.start()
         publish()
         timeout = hass.async_create_task(finish())

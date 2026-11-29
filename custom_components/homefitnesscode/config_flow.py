@@ -39,13 +39,46 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_user(self, user_input=None):
+        return self.async_show_menu(step_id="user", menu_options=["ble", "ant", "ant_trainer"])
+
+    async def async_step_ant(self, user_input=None):
+        if user_input is not None:
+            device = int(user_input["ant_device_id"])
+            trans = int(user_input["ant_transmission_type"])
+            await self.async_set_unique_id(f"ant_hrm:{device}:{trans}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=user_input["name"].strip() or f"ANT+ HRM {device}", data={
+                "profile": "ant_hrm", "machine": "heart_rate_monitor",
+                "ant_device_id": device, "ant_transmission_type": trans})
+        return self.async_show_form(step_id="ant", data_schema=vol.Schema({
+            vol.Required("ant_device_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            vol.Required("ant_transmission_type", default=1): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+            vol.Required("name", default="ANT+ HRM"): str}))
+
+    async def async_step_ant_trainer(self, user_input=None):
+        if user_input is not None:
+            device = int(user_input["ant_device_id"])
+            trans = int(user_input["ant_transmission_type"])
+            await self.async_set_unique_id(f"ant_fec:{device}:{trans}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(title=user_input["name"].strip() or f"ANT+ FE-C {device}",
+                data={**user_input, "profile": "ant_fec", "machine": "bike"})
+        return self.async_show_form(step_id="ant_trainer", data_schema=vol.Schema({
+            vol.Required("ant_device_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            vol.Required("ant_transmission_type", default=5): vol.All(vol.Coerce(int), vol.Range(min=1, max=255)),
+            vol.Required("name", default="Tacx ANT+"): str,
+            vol.Required("max_power", default=200): vol.All(vol.Coerce(float), vol.Range(min=0, max=4000)),
+            vol.Required("max_resistance", default=10): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+        }))
+
+    async def async_step_ble(self, user_input=None):
         devices = {
             dev.address: f"{dev.name or 'FTMS'} ({dev.address})"
             for dev in bluetooth.async_discovered_service_info(self.hass, connectable=True)
             if dev.address
         }
         if not devices:
-            return self.async_show_form(step_id="user", errors={"base": "no_devices"})
+            return self.async_show_form(step_id="ble", errors={"base": "no_devices"})
         if user_input is not None:
             address = user_input["address"]
             await self.async_set_unique_id(address)
@@ -68,4 +101,4 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         }
         for kind, default in CAP_DEFAULTS.items():
             form[vol.Required(f"max_{kind}", default=default)] = vol.Coerce(float)
-        return self.async_show_form(step_id="user", data_schema=vol.Schema(form))
+        return self.async_show_form(step_id="ble", data_schema=vol.Schema(form))
