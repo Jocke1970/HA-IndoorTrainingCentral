@@ -3,7 +3,7 @@ import asyncio
 import threading
 import time
 from .ant_hr import HeartRateReceiver
-from .ant_fec import decode_fec, extended_identity
+from .ant_fec import FecCounters, extended_identity
 from .ant_receiver import AntReceiver
 
 
@@ -25,7 +25,7 @@ class AntChannels(AntReceiver):
             return
         payload = packet[:8]
         sample = (self.decoders.setdefault(identity, HeartRateReceiver()).decode(payload, time.monotonic())
-                  if identity[1] == 120 else decode_fec(payload))
+                  if identity[1] == 120 else self.decoders.setdefault(identity, FecCounters()).update(payload, time.monotonic()))
         if sample is not None:
             self.loop.call_soon_threadsafe(self.on_sample, identity, sample)
 
