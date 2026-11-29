@@ -7,6 +7,8 @@ from homeassistant.config_entries import ConfigEntry
 from .const import DOMAIN, PLATFORMS
 from .coordinator import HFCState
 from .headwind import HeadwindState
+from .ant_state import AntHub, AntHeartRateState, HUB_KEY
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from .ws_capture import async_register as register_protocol_capture
 from .ws_workout import async_register as register_workout_api
 from .entity_catalog import inferred_machine, registered_metrics
@@ -26,6 +28,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     register_protocol_capture(hass)
     register_workout_api(hass)
     from .ant_probe import register_ant_probe
+    hub = hass.data.setdefault(HUB_KEY, AntHub(hass))
+    async def stop_ant(_event):
+        await hub.shutdown()
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop_ant)
     register_ant_probe(hass)
     return True
 
@@ -38,19 +44,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.config_entries.async_update_entry(entry, data={
             **entry.data, "profile": "wahoo_headwind", "machine": "headwind",
         })
-    if hint == "heart_rate_monitor" and entry.data.get("profile") != "ble_hrs":
+    if hint == "heart_rate_monitor" and entry.data.get("profile") not in ("ble_hrs", "ant_hrm"):
         hass.config_entries.async_update_entry(entry, data={
             **entry.data, "profile": "ble_hrs", "machine": "heart_rate_monitor",
         })
-    state = (HeadwindState(hass, entry)
+    state = (AntHeartRateState(hass, entry, hass.data[HUB_KEY])
+             if entry.data.get('profile') == 'ant_hrm' else HeadwindState(hass, entry)
              if entry.data.get('profile') == 'wahoo_headwind'
              else HFCState(hass, entry))
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = state
     if isinstance(state, HFCState):
         await state.workouts.async_prepare()
         await state.async_prepare_maintenance()
-    await state.async_config_entry_first_refresh()
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    platforms = ['sensor', 'binary_sensor'] if isinstance(state, AntHeartRateState) else PLATFORMS
+    try:
+        if isinstance(state, AntHeartRateState):
+            await state.hub.attach(state)
+        await state.async_config_entry_first_refresh()
+        await hass.config_entries.async_forward_entry_setups(entry, platforms)
+    except Exception:
+        if isinstance(state, AntHeartRateState):
+            await state.shutdown()
+            hass.data[DOMAIN].pop(entry.entry_id, None)
+        raise
 
     def prune_old_registry_entries() -> None:
         kind = state.data.get("machine_type", "auto")
@@ -77,7 +93,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+    platforms = ['sensor', 'binary_sensor'] if entry.data.get('profile') == 'ant_hrm' else PLATFORMS
+    if not await hass.config_entries.async_unload_platforms(entry, platforms):
         return False
     state = hass.data[DOMAIN].pop(entry.entry_id)
     state.capture.stop("unload")
