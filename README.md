@@ -29,7 +29,7 @@ This beta is distributed as a GitHub **pre-release**, not from the development b
 1. In Home Assistant go to **Settings → Marketplace → Add from link**.
 2. Add `https://github.com/Jocke1970/HA-IndoorTrainingCentral` as an **Integration**.
 3. Open HA-IndoorTrainingCentral in Marketplace and enable **Pre-release**.
-4. Install the newest `2026.11.0bN` pre-release (currently `2026.11.0b17`), not the `main` branch.
+4. Install the newest `2026.11.0bN` pre-release (currently `2026.12.0b1`), not the `main` branch.
 5. Open **Settings → Devices & services** and configure HA-IndoorTrainingCentral.
 6. For new dashboards, register `/indoor-training-central/indoor-training-central-card.js` as a JavaScript module and add:
 
@@ -186,3 +186,7 @@ The treadmill journal now exports Garmin FIT activities using the official Garmi
 ## b17 — simpler machine selection and automatic workout setup
 
 Machine tiles show green when connected; select a tile to expand it or select it again to collapse. No machine is selected by default unless explicitly configured. Disconnected equipment retains access to history and settings without live controls. Treadmill HR selection defaults to automatic, choosing a connected band with fresh data; an optional saved preference has fallback, and source identity is locked for the session. Treadmill control permission is requested automatically only during fresh observed physical movement and an active workout. Motor start/resume remains disabled; permission is revoked on stopping, pause, disconnect or manual journal completion. Hardware validation of this new behavior is pending.
+
+## Experimental ANT+ hardware probe (b1)
+
+Connect an ANT USB stick directly to the HA host. In Developer Tools → Actions, run `homefitnesscode.ant_probe_start`. Wear the HR strap during the 60-second receive-only scan. Inspect `sensor.homefitnesscode_ant_probe` in Developer Tools → States; its `devices` attribute shows ANT device ID/transmission type, BPM, sample count and last valid RR. `homefitnesscode.ant_probe_stop` stops early. OpenANT uses USB access, not a configured tty path. Do not run another ANT application simultaneously. Check HA logs on error. No persistent ANT sensor entities or workout integration in this first diagnostic build.

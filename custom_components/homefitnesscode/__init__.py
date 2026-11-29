@@ -25,6 +25,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     ])
     register_protocol_capture(hass)
     register_workout_api(hass)
+    from .ant_probe import register_ant_probe
+    register_ant_probe(hass)
     return True
 
 
