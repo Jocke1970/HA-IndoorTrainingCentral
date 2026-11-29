@@ -5,7 +5,8 @@
         "title": "Anslut träningsutrustning",
         "menu_options": {
           "ble": "Bluetooth LE",
-          "ant": "ANT+ HRM"
+          "ant": "ANT+ HRM",
+          "ant_trainer": "ANT+ FE-C"
         }
       },
       "confirm": {
@@ -32,6 +33,17 @@
           "ant_device_id": "ANT+ Device ID",
           "ant_transmission_type": "Transmissionstyp",
           "name": "Namn"
+        }
+      },
+      "ant_trainer": {
+        "title": "Lägg till ANT+ trainer",
+        "description": "Använd FE-C-enhetens ID och transmissionstyp från proben. Inaktivera befintlig BLE-trainer före styrning.",
+        "data": {
+          "ant_device_id": "ANT+ Device ID",
+          "ant_transmission_type": "Transmissionstyp",
+          "name": "Namn",
+          "max_power": "Maximal måleffekt (W)",
+          "max_resistance": "Maximalt motstånd (%)"
         }
       }
     },
