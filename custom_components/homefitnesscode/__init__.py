@@ -8,6 +8,7 @@ from .const import DOMAIN, PLATFORMS
 from .coordinator import HFCState
 from .headwind import HeadwindState
 from .ant_state import AntHub, AntHeartRateState, HUB_KEY
+from .ant_trainer import AntTrainerState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from .ws_capture import async_register as register_protocol_capture
 from .ws_workout import async_register as register_workout_api
@@ -48,7 +49,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.config_entries.async_update_entry(entry, data={
             **entry.data, "profile": "ble_hrs", "machine": "heart_rate_monitor",
         })
-    state = (AntHeartRateState(hass, entry, hass.data[HUB_KEY])
+    state = (AntTrainerState(hass, entry, hass.data[HUB_KEY])
+             if entry.data.get("profile") == "ant_fec" else AntHeartRateState(hass, entry, hass.data[HUB_KEY])
              if entry.data.get('profile') == 'ant_hrm' else HeadwindState(hass, entry)
              if entry.data.get('profile') == 'wahoo_headwind'
              else HFCState(hass, entry))
@@ -58,12 +60,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await state.async_prepare_maintenance()
     platforms = ['sensor', 'binary_sensor'] if isinstance(state, AntHeartRateState) else PLATFORMS
     try:
-        if isinstance(state, AntHeartRateState):
+        if isinstance(state, (AntHeartRateState, AntTrainerState)):
             await state.hub.attach(state)
         await state.async_config_entry_first_refresh()
         await hass.config_entries.async_forward_entry_setups(entry, platforms)
     except Exception:
-        if isinstance(state, AntHeartRateState):
+        if isinstance(state, (AntHeartRateState, AntTrainerState)):
             await state.shutdown()
             hass.data[DOMAIN].pop(entry.entry_id, None)
         raise
