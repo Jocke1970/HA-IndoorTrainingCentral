@@ -16,6 +16,8 @@ class AntReceiver:
         self.stop_event = threading.Event()
         self.thread = None
         self.node = None
+        self._stop_lock = threading.Lock()
+        self._ready = threading.Event()
         self.decoders = {}
         self.status = "idle"
 
@@ -23,6 +25,7 @@ class AntReceiver:
         if self.thread and self.thread.is_alive():
             return
         self.stop_event.clear()
+        self._ready.clear()
         self.thread = threading.Thread(target=self._run, name="itc-ant", daemon=True)
         self.thread.start()
 
@@ -49,12 +52,13 @@ class AntReceiver:
             node = Node()
             self.node = node
             node.set_network_key(0, ANTPLUS_NETWORK_KEY)
-            channel = node.new_channel(Channel.Type.BIDIRECTIONAL_RECEIVE, 0)
+            channel = node.new_channel(Channel.Type.UNIDIRECTIONAL_RECEIVE_ONLY, 0)
             channel.on_broadcast_data = self._packet
             channel.set_id(0, 0, 0)
             channel.set_rf_freq(57)
             channel.enable_extended_messages(1)
             channel.open_rx_scan_mode()
+            self._ready.set()
             self.status = "receiving"
             if not self.stop_event.is_set():
                 node.start()
@@ -64,17 +68,27 @@ class AntReceiver:
         finally:
             if node is not None:
                 try:
-                    node.stop()
+                    self._stop_node(node)
                 except Exception:
                     _LOGGER.exception("ANT+ receiver cleanup failed")
             self.node = None
             if not self.status.startswith("error:"):
                 self.status = "stopped"
 
+    def _stop_node(self, node):
+        with self._stop_lock:
+            node.stop()
+
     async def stop(self):
         self.stop_event.set()
         node = self.node
-        if node is not None:
-            await asyncio.to_thread(node.stop)
+        if node is not None and self._ready.is_set():
+            try:
+                await asyncio.wait_for(asyncio.to_thread(self._stop_node, node), 10)
+            except Exception:
+                _LOGGER.exception("ANT+ stop did not complete")
+                self.status = "error: USB stop failed"
         if self.thread is not None:
             await asyncio.to_thread(self.thread.join, 10)
+            if self.thread.is_alive():
+                self.status = "error: receiver thread did not exit"
