@@ -5,7 +5,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from .ant_receiver import AntReceiver
+from .ant_channels import AntChannels
 from .capture import ProtocolCapture
 from .const import DOMAIN
 
@@ -23,14 +23,26 @@ class AntHub:
     async def attach(self, state):
         async with self.lock:
             self.members[state.identity] = state
-            self.ensure_running()
+            await self.reconfigure()
+
+    async def reconfigure(self):
+        if self.receiver and self.receiver.thread and self.receiver.thread.is_alive():
+            if set(self.receiver.identities) == set(self.members):
+                return
+            for state in self.members.values():
+                state.transport.connected = state.transport.armed = False
+                if hasattr(state, 'invalidate'):
+                    state.invalidate()
+                state.async_set_updated_data({**state.data, 'connected': False, 'armed': False})
+            await self.receiver.stop()
+        self.ensure_running()
 
     def ensure_running(self):
         if not self.members or self.hass.data.get(DOMAIN + '_ant_probe_busy'):
             return
         if self.receiver and self.receiver.thread and self.receiver.thread.is_alive():
             return
-        self.receiver = AntReceiver(asyncio.get_running_loop(), self.on_sample)
+        self.receiver = AntChannels(asyncio.get_running_loop(), self.on_sample, self.members)
         self.receiver.start()
 
     def on_sample(self, identity, sample):
@@ -44,6 +56,8 @@ class AntHub:
                 self.members.pop(state.identity)
             if not self.members and self.receiver:
                 await self.receiver.stop()
+            elif self.members:
+                await self.reconfigure()
 
     async def shutdown(self):
         async with self.lock:
@@ -58,7 +72,7 @@ class AntHeartRateState(DataUpdateCoordinator):
                          update_interval=timedelta(seconds=5))
         self.entry = entry
         self.hub = hub
-        self.identity = (int(entry.data["ant_device_id"]), int(entry.data["ant_transmission_type"]))
+        self.identity = (int(entry.data["ant_device_id"]), 120, int(entry.data["ant_transmission_type"]))
         self.capture = ProtocolCapture()
         self.transport = SimpleNamespace(connected=False, _hr_at=0.0, has_control=False,
                                          armed=False, machine_type="heart_rate_monitor")
