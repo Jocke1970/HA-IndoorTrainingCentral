@@ -53,3 +53,37 @@ def encode_fec_target(kind, value):
     else:
         raise ValueError("Unsupported or out-of-range FE-C target")
     return bytes(p)
+
+
+class FecCounters:
+    """Observed session totals, never extrapolate across signal gaps."""
+    def __init__(self):
+        self.previous = None
+        self.elapsed_ticks = 0
+        self.distance_m = 0
+        self.distance_valid = False
+
+    def update(self, payload, now):
+        sample = decode_fec(payload)
+        if sample is None or payload[0] != 16:
+            return sample
+        status = sample["session_status"]
+        valid = bool(payload[7] & 4)
+        previous = self.previous
+        if status == "running":
+            if previous is None or previous[3] in ("ready", "finished", "asleep"):
+                self.elapsed_ticks = self.distance_m = 0
+                self.distance_valid = False
+            elif previous[3] == "running" and 0 <= now-previous[2] <= 5:
+                dt = (payload[2]-previous[0]) & 255
+                dm = (payload[3]-previous[1]) & 255
+                # Bound counter deltas to plausible radio intervals.
+                if dt <= (now-previous[2])*4+4:
+                    self.elapsed_ticks += dt
+                if valid and previous[4] and dm <= (now-previous[2])*40+10:
+                    self.distance_m += dm
+                    self.distance_valid = True
+        self.previous = (payload[2], payload[3], now, status, valid)
+        sample["elapsed_s"] = self.elapsed_ticks / 4
+        sample["distance_km"] = self.distance_m / 1000 if self.distance_valid else None
+        return sample
