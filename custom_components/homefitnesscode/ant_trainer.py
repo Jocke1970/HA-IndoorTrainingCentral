@@ -54,6 +54,9 @@ class AntTrainerState(DataUpdateCoordinator):
             self.transport.connected = True
         if "fec_capabilities" in sample:
             self.caps = sample["fec_capabilities"]
+            if not self.caps & 3:
+                self.transport.armed = False
+                self.targets.clear()
             self.transport.has_control = bool(self.caps & 3)
         if "fec_command_status" in sample:
             self.status = (sample["fec_command_page"], sample["fec_command_sequence"], sample["fec_command_status"])
