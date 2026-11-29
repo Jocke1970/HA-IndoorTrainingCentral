@@ -5,6 +5,7 @@ import logging
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from .ant_receiver import AntReceiver
 from .const import DOMAIN
+from .ant_state import HUB_KEY
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,6 +54,10 @@ def register_ant_probe(hass):
     async def start(_call):
         nonlocal receiver, timeout
         if timeout is not None or (receiver and receiver.thread and receiver.thread.is_alive()):
+            return
+        hub = hass.data.get(HUB_KEY)
+        if hub and hub.members:
+            _LOGGER.warning("ANT+ probe unavailable while permanent sensors own USB receiver")
             return
         samples.clear()
         receiver = AntReceiver(asyncio.get_running_loop(), on_sample)
