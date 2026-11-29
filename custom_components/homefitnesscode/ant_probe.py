@@ -31,6 +31,7 @@ def register_ant_probe(hass):
             timeout = None
         if receiver is not None:
             await receiver.stop()
+        hass.data[DOMAIN + '_ant_probe_busy'] = bool(receiver and receiver.thread and receiver.thread.is_alive())
         publish()
 
     def publish():
@@ -50,6 +51,7 @@ def register_ant_probe(hass):
             publish()
         finally:
             timeout = None
+            hass.data[DOMAIN + '_ant_probe_busy'] = bool(receiver and receiver.thread and receiver.thread.is_alive())
 
     async def start(_call):
         nonlocal receiver, timeout
@@ -61,6 +63,7 @@ def register_ant_probe(hass):
             return
         samples.clear()
         receiver = AntReceiver(asyncio.get_running_loop(), on_sample)
+        hass.data[DOMAIN + '_ant_probe_busy'] = True
         receiver.start()
         publish()
         timeout = hass.async_create_task(finish())
