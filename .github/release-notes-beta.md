@@ -1,8 +1,10 @@
-## 2026.12.0b2 — persistent ANT+ HRM
+## 2026.12.0b2 — persistent ANT+ HRM and experimental FE-C trainer
 
-- Add ANT+ HRM through integration setup using device ID and transmission type from the hardware probe.
-- Shared receive-only USB scanner; persistent HA heart rate, RR, battery (if reported), connection and protocol entities.
-- ANT+ sources participate in automatic and preferred workout HR selection; existing journal and FIT export receive selected-source samples.
-- Stale signals expire after 10 seconds, checked on a five-second coordinator interval.
-- Probe disabled while persistent sensors own the receiver.
-- b1 USB reception verified on Dynastream USB-m with TICKR. Persistent setup, reconnection and FIT export remain to be tested on hardware.
+- Shared ANT+ USB node with dedicated channels for HRM and FE-C.
+- Passive discovery probe identifies HRM and FE-C device IDs and transmission types; run before adding permanent entries.
+- Persistent ANT+ HRM entities, automatic/preferred HR source and treadmill journal integration.
+- FE-C speed, cadence, power, heart rate, resistance, observed elapsed time and distance with rollover handling.
+- Capability-gated ERG and basic resistance, explicit manual arm, channel-specific radio acknowledgment and fresh Page 71 command status confirmation.
+- Disarm on signal loss, failed command or conflicting BLE trainer entry. Disable BLE trainer entry before ANT+ control; do not use other controlling apps concurrently.
+- Simulated grade deliberately disabled pending user configuration. No automatic motor start or automatic trainer target commands.
+- 86 Python tests and existing UI smoke tests passed on dev. USB scan was hardware verified in b1; dedicated channels, FE-C control, HA setup and FIT export still require hardware testing.
