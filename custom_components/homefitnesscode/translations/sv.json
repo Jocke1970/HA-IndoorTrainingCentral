@@ -2,6 +2,17 @@
   "config": {
     "step": {
       "user": {
+        "title": "Anslut träningsutrustning",
+        "menu_options": {
+          "ble": "Bluetooth LE",
+          "ant": "ANT+ HRM"
+        }
+      },
+      "confirm": {
+        "title": "HA-IndoorTrainingCentral: lägg till {name}",
+        "description": "Anslut den här Bluetooth-träningsmaskinen?"
+      },
+      "ble": {
         "title": "HA-IndoorTrainingCentral: anslut utrustning",
         "description": "Välj maskin och försiktiga gränser för fjärrstyrning.",
         "data": {
@@ -14,9 +25,14 @@
           "max_power": "Maxeffekt i ERG-läge (W)"
         }
       },
-      "confirm": {
-        "title": "HA-IndoorTrainingCentral: lägg till {name}",
-        "description": "Anslut den här Bluetooth-träningsmaskinen?"
+      "ant": {
+        "title": "Lägg till ANT+ pulsband",
+        "description": "Använd Device ID och transmissionstyp från ANT+-proben.",
+        "data": {
+          "ant_device_id": "ANT+ Device ID",
+          "ant_transmission_type": "Transmissionstyp",
+          "name": "Namn"
+        }
       }
     },
     "error": {
