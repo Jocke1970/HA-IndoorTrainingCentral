@@ -194,3 +194,7 @@ Connect an ANT USB stick directly to the HA host. In Developer Tools → Actions
 ## Persistent ANT+ heart-rate monitor (b2)
 
 Add another HA-IndoorTrainingCentral integration entry, choose ANT+ HRM, enter the device ID and transmission type from the probe, and choose a name. The shared receiver starts automatically. Existing HR source settings include the new monitor. Select one transport per physical strap; automatic BLE/ANT+ deduplication is not implemented. Stop the diagnostic probe before registering the first permanent sensor. ANT+ FE-C and protocol capture are not implemented yet.
+
+## Experimental ANT+ FE-C trainer (b2)
+
+Before adding permanent ANT+ entries, run the ANT+ probe with the trainer awake and pedals moving. Record its device ID, device type 17 and transmission type. Stop the probe, disable the existing BLE trainer entry (do not delete), then add an ANT+ FE-C entry and set conservative power/resistance limits. Add ANT+ HRM separately. Verify telemetry and capabilities before explicitly arming. Start with low resistance and low ERG target while pedaling. Page 71 must confirm the new command; errors disarm control. Do not use competing trainer-control applications. Simulation/grade and bike workout FIT journaling are not enabled in this build. Observed distance/time start at reception, and gaps are not extrapolated. Dedicated channels and trainer control are experimental and await real hardware verification.
