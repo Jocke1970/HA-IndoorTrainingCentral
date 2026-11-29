@@ -20,6 +20,7 @@ class AntHub:
         self.receiver = None
         self.lock = asyncio.Lock()
         self.reconfiguring = False
+        self.generation = 0
 
     async def attach(self, state):
         async with self.lock:
@@ -47,7 +48,11 @@ class AntHub:
             return
         if self.receiver and self.receiver.thread and self.receiver.thread.is_alive():
             return
-        self.receiver = AntChannels(asyncio.get_running_loop(), self.on_sample, self.members)
+        self.generation += 1
+        generation = self.generation
+        self.receiver = AntChannels(asyncio.get_running_loop(),
+                                    lambda identity, sample: self.on_sample(identity, sample) if generation == self.generation else None,
+                                    self.members)
         self.receiver.start()
 
     def on_sample(self, identity, sample):
@@ -67,6 +72,7 @@ class AntHub:
     async def shutdown(self):
         async with self.lock:
             self.members.clear()
+            self.generation += 1
             if self.receiver:
                 await self.receiver.stop()
 
