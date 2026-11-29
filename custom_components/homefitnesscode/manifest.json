@@ -28,7 +28,8 @@
   "iot_class": "local_push",
   "requirements": [
     "pycycling==0.4.1",
-    "garmin-fit-sdk==21.222.0"
+    "garmin-fit-sdk==21.222.0",
+    "openant==1.3.4"
   ],
   "issue_tracker": "https://github.com/Jocke1970/HA-IndoorTrainingCentral/issues"
 }
