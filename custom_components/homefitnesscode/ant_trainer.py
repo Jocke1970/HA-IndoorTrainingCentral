@@ -43,10 +43,13 @@ class AntTrainerState(DataUpdateCoordinator):
         self.caps = 0
         self.status = None
         self.targets.clear()
+        self.status_generation += 1
         self.status_event.set()
 
     def receive(self, sample):
         if any(key in sample for key in ("speed_kmh", "power_w", "resistance_level")):
+            if self.last_seen and not self.fresh():
+                self.invalidate()
             self.last_seen = time.monotonic()
             self.transport.connected = True
         if "fec_capabilities" in sample:
@@ -61,7 +64,7 @@ class AntTrainerState(DataUpdateCoordinator):
                                      "armed": self.transport.armed})
 
     def fresh(self):
-        return bool(self.transport.connected and self.last_seen and time.monotonic()-self.last_seen <= 5)
+        return bool(self.transport.connected and self.last_seen and 0 <= time.monotonic()-self.last_seen <= 5)
 
     def exclusive(self):
         # Conservative: require any BLE trainer entry to be unloaded, even if
@@ -115,6 +118,8 @@ class AntTrainerState(DataUpdateCoordinator):
                 raise ValueError("FE-C target outside configured limits")
             guard = lambda: self.transport.armed and self.can_target(kind)
             if not guard():
+                self.transport.armed = False
+                self.async_set_updated_data({**self.data, "armed": False})
                 raise PermissionError("FE-C control not armed or available")
             payload = encode_fec_target(kind, value)
             try:
@@ -145,6 +150,7 @@ class AntTrainerState(DataUpdateCoordinator):
                 raise TimeoutError("FE-C command not confirmed")
             except BaseException:
                 self.transport.armed = False
+                self.targets.clear()
                 self.async_set_updated_data({**self.data, "armed": False})
                 raise
 
@@ -154,9 +160,11 @@ class AntTrainerState(DataUpdateCoordinator):
             self.invalidate()
             return {**self.data, "connected": False, "armed": False, "fec_capabilities": None,
                     "speed_kmh": None, "power_w": None, "cadence_rpm": None,
-                    "heart_rate_bpm": None, "resistance_level": None}
+                    "heart_rate_bpm": None, "resistance_level": None,
+                    "elapsed_s": None, "distance_km": None}
         if not self.exclusive():
             self.transport.armed = False
+            self.targets.clear()
         if not self.caps and time.monotonic()-self.request_at > 10:
             self.request_at = time.monotonic()
             try:
