@@ -44,7 +44,7 @@ class AntChannels(AntReceiver):
                 if self.stop_event.is_set():
                     break
                 device, profile, transmission = identity
-                channel = node.new_channel(Channel.Type.BIDIRECTIONAL_RECEIVE, 0)
+                channel = node.new_channel(Channel.Type.UNIDIRECTIONAL_RECEIVE_ONLY if profile == 120 else Channel.Type.BIDIRECTIONAL_RECEIVE, 0)
                 channel.on_broadcast_data = lambda data, key=identity: self._receive(key, data)
                 channel.on_acknowledge_data = lambda data, key=identity: self._receive(key, data)
                 channel.set_id(device, profile, transmission)
