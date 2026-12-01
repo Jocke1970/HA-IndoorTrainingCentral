@@ -5,8 +5,9 @@
         "title": "Connect fitness equipment",
         "menu_options": {
           "ble": "Bluetooth LE",
-          "ant": "ANT+ HRM",
-          "ant_trainer": "ANT+ FE-C"
+          "ant": "ANT+ HRM – manual",
+          "ant_trainer": "ANT+ FE-C – manual",
+          "discover": "Discover ANT+ devices"
         }
       },
       "confirm": {
@@ -45,13 +46,27 @@
           "max_power": "Maximum target power (W)",
           "max_resistance": "Maximum resistance (%)"
         }
+      },
+      "discover": {
+        "title": "Discover ANT+ devices",
+        "description": "Wake your equipment. Submit to scan for 12 seconds."
+      },
+      "ant_pick": {
+        "title": "Select ANT+ device",
+        "data": {
+          "device": "Discovered device"
+        }
       }
     },
     "error": {
-      "no_devices": "No compatible machine discovered. Turn on your Bluetooth scanner and machine."
+      "no_devices": "No compatible machine discovered. Turn on your Bluetooth scanner and machine.",
+      "ant_busy": "USB receiver is in use. End training and disable existing ANT+ entries before scanning.",
+      "ant_usb_error": "ANT+ receiver could not be opened or stopped. Check HA logs.",
+      "ant_no_devices": "No new compatible devices found. Wake equipment and retry."
     },
     "abort": {
-      "already_configured": "Device already configured."
+      "already_configured": "Device already configured.",
+      "ant_no_devices": "No new compatible devices found. Wake equipment and retry."
     }
   }
 }
