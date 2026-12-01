@@ -5,6 +5,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.components import bluetooth
 
+from .ant_discovery import discover, available_devices
 from .const import CAP_DEFAULTS, DOMAIN, MACHINE_OPTIONS, PROFILE_OPTIONS, SERVICE_FTMS, TACX_FEC_SERVICE, SERVICE_HRS
 
 
@@ -39,7 +40,29 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_user(self, user_input=None):
-        return self.async_show_menu(step_id="user", menu_options=["ble", "ant", "ant_trainer"])
+        return self.async_show_menu(step_id="user", menu_options=["discover", "ble", "ant", "ant_trainer"])
+
+    async def async_step_discover(self, user_input=None):
+        if user_input is None:
+            return self.async_show_form(step_id="discover", data_schema=vol.Schema({}))
+        samples, error = await discover(self.hass)
+        configured = {entry.unique_id for entry in self._async_current_entries()}
+        self._ant_choices = available_devices(samples, configured)
+        if error or not self._ant_choices:
+            return self.async_show_form(step_id="discover", data_schema=vol.Schema({}),
+                                        errors={"base": error or "ant_no_devices"})
+        return await self.async_step_ant_pick()
+
+    async def async_step_ant_pick(self, user_input=None):
+        if user_input is not None:
+            key = user_input["device"]
+            if key not in self._ant_choices:
+                return self.async_abort(reason="ant_no_devices")
+            profile, device, trans = key.split(":")
+            self._ant_selected = (int(device), int(trans))
+            return await (self.async_step_ant() if profile == "ant_hrm" else self.async_step_ant_trainer())
+        return self.async_show_form(step_id="ant_pick", data_schema=vol.Schema({
+            vol.Required("device"): vol.In(self._ant_choices)}))
 
     async def async_step_ant(self, user_input=None):
         if user_input is not None:
@@ -51,9 +74,9 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "profile": "ant_hrm", "machine": "heart_rate_monitor",
                 "ant_device_id": device, "ant_transmission_type": trans})
         return self.async_show_form(step_id="ant", data_schema=vol.Schema({
-            vol.Required("ant_device_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
-            vol.Required("ant_transmission_type", default=1): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
-            vol.Required("name", default="ANT+ HRM"): str}))
+            vol.Required("ant_device_id", **({"default": self._ant_selected[0]} if hasattr(self, "_ant_selected") else {})): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            vol.Required("ant_transmission_type", default=getattr(self, "_ant_selected", (0, 1))[1]): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+            vol.Required("name", default=f"ANT+ HRM {self._ant_selected[0]}" if hasattr(self, "_ant_selected") else "ANT+ HRM"): str}))
 
     async def async_step_ant_trainer(self, user_input=None):
         if user_input is not None:
@@ -65,8 +88,8 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data={**user_input, "profile": "ant_fec", "machine": "bike"})
         return self.async_show_form(step_id="ant_trainer", data_schema=vol.Schema({
             vol.Required("ant_device_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
-            vol.Required("ant_transmission_type", default=5): vol.All(vol.Coerce(int), vol.Range(min=1, max=255)),
-            vol.Required("name", default="Tacx ANT+"): str,
+            vol.Required("ant_transmission_type", default=getattr(self, "_ant_selected", (0, 5))[1]): vol.All(vol.Coerce(int), vol.Range(min=1, max=255)),
+            vol.Required("name", default=f"ANT+ FE-C {self._ant_selected[0]}" if hasattr(self, "_ant_selected") else "ANT+ trainer"): str,
             vol.Required("max_power", default=200): vol.All(vol.Coerce(float), vol.Range(min=0, max=4000)),
             vol.Required("max_resistance", default=10): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
         }))
