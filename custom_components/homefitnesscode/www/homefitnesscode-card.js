@@ -329,6 +329,7 @@
         '<header class="head"><div><div class="kicker">HA-INDOORTRAININGCENTRAL</div>'+
         '</div></header>'+
         '<nav class="device-nav" aria-label="Välj träningsmaskin">'+tabs+'</nav>'+
+        '<details class="panel" data-device-manager'+(this._managerOpen?' open':'')+'><summary>⚙ Enhetshantering</summary><div data-device-manager-content></div></details>'+
         '<div data-machine-content'+(key?'':' hidden')+'><nav class="view-nav" aria-label="Välj vy"><button data-view="training">Träning</button><button data-view="history">Historik</button><button data-view="settings">⚙ Inställningar</button></nav>'+
         '<div data-view-panel="training"><p class="note" data-offline-training hidden>Maskinen är frånkopplad.</p><div data-live-training><div class="actions"><button data-display-mode>Träningsdisplay</button><span class="note" data-display-status hidden></span></div><div data-hr-reading aria-live="polite">– bpm</div>'+trainPanel+fanPanel+'</div>'+workoutPanel+'</div>'+
         '<div data-view-panel="history">'+historyPanel+'</div>'+
@@ -338,6 +339,8 @@
       this.shadowRoot.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{this.currentView=b.dataset.view;void this.exitDisplayMode();}));
       this.shadowRoot.querySelector('[data-display-mode]')?.addEventListener('click',()=>{void (this.displayMode?this.exitDisplayMode():this.enterDisplayMode());});
       this.paintViews();
+      this.paintDeviceManager();
+      this.shadowRoot.querySelector('[data-device-manager]')?.addEventListener('toggle',e=>{this._managerOpen=e.target.open;if(e.target.open&&!this._deviceInventory)void this.deviceManagerAction('list');});
       this.shadowRoot.querySelectorAll('[data-device-key]').forEach(button=>button.addEventListener('click',()=>{
         const id=button.dataset.deviceKey;
         if(!groups[id])return;
@@ -371,6 +374,49 @@
       this.paintCapture();
       this.paintWorkout();
       this.signature=key+':'+type+':'+this.visibleDeviceIds(groups).join(',')+':'+Object.keys(groups[key]||{}).sort().join(',')+':'+this.fans().map(([id])=>id).join(',');
+    }
+    paintDeviceManager(){
+      const host=this.shadowRoot?.querySelector('[data-device-manager-content]');
+      if(!host)return;
+      const inventory=this._deviceInventory||[];
+      const results=this._deviceResults||[];
+      const busy=!!this._deviceBusy;
+      const errors={ant_busy:"ANT+-mottagaren används. Avsluta passet och inaktivera befintliga ANT+-poster före sökning.",ant_usb_error:"USB-fel. Kontrollera HA-loggen."};
+      host.innerHTML='<div class="actions"><button data-dm-scan="all" '+(busy?'disabled':'')+'>Sök alla</button><button data-dm-scan="ble" '+(busy?'disabled':'')+'>Bluetooth</button><button data-dm-scan="ant" '+(busy?'disabled':'')+'>ANT+</button><button data-dm-refresh '+(busy?'disabled':'')+'>Uppdatera</button></div>'+
+        '<p class="note" role="status">'+esc(this._deviceMessage||"Aktivera utrustningen före sökning. Endast administratörer kan lägga till enheter.")+'</p>'+
+        '<h3>Registrerade enheter</h3>'+
+        (inventory.length?inventory.map(d=>'<div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.profile)+' · '+(d.disabled?'Inaktiverad':d.connected?'Ansluten':'Frånkopplad')+'</span><button data-dm-select="'+esc(d.entry_id)+'" '+(busy||d.disabled||!this.collect()[d.entry_id]?'disabled':'')+'>Välj</button></div>').join(""):'<p class="note">Inga enheter att visa.</p>')+
+        '<h3>Upptäckta enheter</h3>'+
+        (results.length?results.map((d,i)=>'<div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.protocol.toUpperCase())+'</span><button data-dm-add="'+i+'" '+(busy?'disabled':'')+'>Lägg till</button></div>').join(""):'<p class="note">Inga nya enheter att visa.</p>')+
+        (this._deviceAntError?'<p class="note">'+esc(errors[this._deviceAntError]||this._deviceAntError)+'</p>':'')+
+        '<p class="note">Välj öppnar träningsvyn. Ingen maskin startas. Passprofiler och broadcast är ännu inte aktiverade.</p>';
+      host.querySelectorAll('[data-dm-scan]').forEach(b=>b.addEventListener('click',()=>void this.deviceManagerAction('scan',{protocol:b.dataset.dmScan})));
+      host.querySelector('[data-dm-refresh]')?.addEventListener('click',()=>void this.deviceManagerAction('list'));
+      host.querySelectorAll('[data-dm-select]').forEach(b=>b.addEventListener('click',()=>{
+        if(!this.collect()[b.dataset.dmSelect])return;
+        this.chosen=b.dataset.dmSelect;this.currentView="training";this._managerOpen=false;this.signature="";this.draw();
+        void this.refreshWorkout();void this.refreshCapture();
+      }));
+      host.querySelectorAll('[data-dm-add]').forEach(b=>b.addEventListener('click',()=>{
+        const d=results[Number(b.dataset.dmAdd)];if(!d)return;
+        const name=window.prompt("Namn på enheten",d.name);
+        if(name!==null&&name.trim())void this.deviceManagerAction('add',{key:d.key,name:name.trim()});
+      }));
+    }
+    async deviceManagerAction(action,extra={}){
+      if(this._deviceBusy||!this.h?.callWS)return;
+      this._deviceBusy=true;
+      this._deviceMessage=action==="scan"?"Söker efter enheter (ANT+ cirka 12 sekunder)…":"Hämtar enheter…";
+      if(action==="scan"){this._deviceResults=[];this._deviceAntError=null;}
+      this.paintDeviceManager();
+      try{
+        const result=await this.h.callWS({type:"homefitnesscode/devices",action,...extra});
+        this._deviceInventory=result.registered||[];
+        if(action==="scan"){this._deviceResults=result.found||[];this._deviceAntError=result.ant_error;}
+        if(action==="add")this._deviceResults=(this._deviceResults||[]).filter(d=>d.key!==result.added);
+        this._deviceMessage=action==="scan"?this._deviceResults.length+" nya enheter hittades.":action==="add"?"Enheten har registrerats.":"Enhetslistan uppdaterad.";
+      }catch(err){this._deviceMessage=err?.message||String(err);}
+      finally{this._deviceBusy=false;this.paintDeviceManager();}
     }
     async acquireWakeLock(){
       if(!this.displayMode||this._wakeLock||this._wakeLockPending||!navigator.wakeLock||document.visibilityState!=="visible")return;
