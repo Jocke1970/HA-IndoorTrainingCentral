@@ -29,8 +29,9 @@ def register_ant_probe(hass):
         if timeout is not None:
             timeout.cancel()
             timeout = None
-        if receiver is not None:
-            await receiver.stop()
+        if receiver is None or not hass.data.get(DOMAIN + "_ant_probe_busy") or not (receiver.thread and receiver.thread.is_alive()):
+            return
+        await receiver.stop()
         hass.data[DOMAIN + '_ant_probe_busy'] = bool(receiver and receiver.thread and receiver.thread.is_alive())
         publish()
 
@@ -55,7 +56,7 @@ def register_ant_probe(hass):
 
     async def start(_call):
         nonlocal receiver, timeout
-        if timeout is not None or (receiver and receiver.thread and receiver.thread.is_alive()):
+        if hass.data.get(DOMAIN + "_ant_probe_busy") or timeout is not None or (receiver and receiver.thread and receiver.thread.is_alive()):
             return
         hub = hass.data.get(HUB_KEY)
         if hub and (hub.members or (hub.receiver and hub.receiver.thread and hub.receiver.thread.is_alive())):
