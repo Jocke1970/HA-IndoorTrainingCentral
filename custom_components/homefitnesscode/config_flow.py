@@ -75,7 +75,7 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "ant_device_id": device, "ant_transmission_type": trans})
         return self.async_show_form(step_id="ant", data_schema=vol.Schema({
             vol.Required("ant_device_id", **({"default": self._ant_selected[0]} if hasattr(self, "_ant_selected") else {})): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
-            vol.Required("ant_transmission_type", default=getattr(self, "_ant_selected", (0, 1))[1]): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+            vol.Required("ant_transmission_type", default=getattr(self, "_ant_selected", (0, 1))[1]): vol.All(vol.Coerce(int), vol.Range(min=1, max=255)),
             vol.Required("name", default=f"ANT+ HRM {self._ant_selected[0]}" if hasattr(self, "_ant_selected") else "ANT+ HRM"): str}))
 
     async def async_step_ant_trainer(self, user_input=None):
@@ -87,7 +87,7 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(title=user_input["name"].strip() or f"ANT+ FE-C {device}",
                 data={**user_input, "profile": "ant_fec", "machine": "bike"})
         return self.async_show_form(step_id="ant_trainer", data_schema=vol.Schema({
-            vol.Required("ant_device_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            vol.Required("ant_device_id", **({"default": self._ant_selected[0]} if hasattr(self, "_ant_selected") else {})): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
             vol.Required("ant_transmission_type", default=getattr(self, "_ant_selected", (0, 5))[1]): vol.All(vol.Coerce(int), vol.Range(min=1, max=255)),
             vol.Required("name", default=f"ANT+ FE-C {self._ant_selected[0]}" if hasattr(self, "_ant_selected") else "ANT+ trainer"): str,
             vol.Required("max_power", default=200): vol.All(vol.Coerce(float), vol.Range(min=0, max=4000)),
@@ -95,10 +95,11 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         }))
 
     async def async_step_ble(self, user_input=None):
+        configured = {entry.unique_id for entry in self._async_current_entries()}
         devices = {
             dev.address: f"{dev.name or 'FTMS'} ({dev.address})"
             for dev in bluetooth.async_discovered_service_info(self.hass, connectable=True)
-            if dev.address
+            if dev.address and dev.address not in configured
         }
         if not devices:
             return self.async_show_form(step_id="ble", errors={"base": "no_devices"})
