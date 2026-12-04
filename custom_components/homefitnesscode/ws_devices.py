@@ -20,14 +20,18 @@ def inventory(hass):
 @websocket_api.require_admin
 @websocket_api.websocket_command({
     probatio.Required("type"): "homefitnesscode/devices",
-    probatio.Required("action"): probatio.In(["list", "scan", "add"]),
-    probatio.Optional("protocol", default="all"): probatio.In(["all", "ble", "ant"]),
+    probatio.Required("action"): str,
+    probatio.Optional("protocol"): str,
     probatio.Optional("key"): str,
     probatio.Optional("name"): str,
 })
 @websocket_api.async_response
 async def ws_devices(hass, connection, msg):
     action = msg["action"]
+    protocol = msg.get("protocol", "all")
+    if action not in ("list", "scan", "add") or protocol not in ("all", "ble", "ant"):
+        connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Invalid device action or protocol")
+        return
     if action == "list":
         connection.send_result(msg["id"], {"registered": inventory(hass)})
         return
@@ -35,14 +39,14 @@ async def ws_devices(hass, connection, msg):
         configured = {e.unique_id for e in hass.config_entries.async_entries(DOMAIN)}
         found = {}
         error = None
-        if msg["protocol"] in ("all", "ble"):
+        if protocol in ("all", "ble"):
             for dev in bluetooth.async_discovered_service_info(hass, connectable=True):
                 services = {str(s).lower() for s in dev.service_uuids}
                 name = dev.name or dev.address
                 if dev.address in configured or not (services.intersection({SERVICE_FTMS, TACX_FEC_SERVICE, SERVICE_HRS}) or name.upper().startswith(("HEADWIND", "KICKR HEADWIND"))):
                     continue
                 found[dev.address] = {"key": dev.address, "name": name, "protocol": "ble"}
-        if msg["protocol"] in ("all", "ant"):
+        if protocol in ("all", "ant"):
             samples, error = await discover(hass)
             for key, label in available_devices(samples, configured).items():
                 found[key] = {"key": key, "name": label, "protocol": "ant"}
