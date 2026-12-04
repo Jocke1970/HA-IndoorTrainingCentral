@@ -1,7 +1,7 @@
 {
   "domain": "homefitnesscode",
   "name": "HA-IndoorTrainingCentral",
-  "version": "2026.12.0b2",
+  "version": "2026.12.0b3",
   "documentation": "https://github.com/Jocke1970/HA-IndoorTrainingCentral",
   "codeowners": [
     "@Jocke1970"

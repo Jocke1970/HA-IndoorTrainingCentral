@@ -5,8 +5,9 @@
         "title": "Anslut träningsutrustning",
         "menu_options": {
           "ble": "Bluetooth LE",
-          "ant": "ANT+ HRM",
-          "ant_trainer": "ANT+ FE-C"
+          "ant": "ANT+ HRM – manuellt",
+          "ant_trainer": "ANT+ FE-C – manuellt",
+          "discover": "Sök ANT+-enheter"
         }
       },
       "confirm": {
@@ -45,13 +46,27 @@
           "max_power": "Maximal måleffekt (W)",
           "max_resistance": "Maximalt motstånd (%)"
         }
+      },
+      "discover": {
+        "title": "Sök ANT+-enheter",
+        "description": "Aktivera utrustningen. Tryck på Skicka för att söka i 12 sekunder."
+      },
+      "ant_pick": {
+        "title": "Välj ANT+-enhet",
+        "data": {
+          "device": "Upptäckt enhet"
+        }
       }
     },
     "error": {
-      "no_devices": "Ingen kompatibel maskin hittades. Kontrollera Bluetooth och starta maskinen."
+      "no_devices": "Ingen kompatibel maskin hittades. Kontrollera Bluetooth och starta maskinen.",
+      "ant_busy": "USB-mottagaren används. Avsluta träningspasset och inaktivera befintliga ANT+-poster före sökning.",
+      "ant_usb_error": "ANT+-mottagaren kunde inte öppnas eller avslutas. Kontrollera HA-loggen.",
+      "ant_no_devices": "Inga nya kompatibla enheter hittades. Aktivera utrustningen och försök igen."
     },
     "abort": {
-      "already_configured": "Maskinen är redan konfigurerad."
+      "already_configured": "Maskinen är redan konfigurerad.",
+      "ant_no_devices": "Inga nya kompatibla enheter hittades. Aktivera utrustningen och försök igen."
     }
   }
 }

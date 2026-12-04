@@ -198,3 +198,7 @@ Add another HA-IndoorTrainingCentral integration entry, choose ANT+ HRM, enter t
 ## Experimental ANT+ FE-C trainer (b2)
 
 Before adding permanent ANT+ entries, run the ANT+ probe with the trainer awake and pedals moving. Record its device ID, device type 17 and transmission type. Stop the probe, disable the existing BLE trainer entry (do not delete), then add an ANT+ FE-C entry and set conservative power/resistance limits. Add ANT+ HRM separately. Verify telemetry and capabilities before explicitly arming. Start with low resistance and low ERG target while pedaling. Page 71 must confirm the new command; errors disarm control. Do not use competing trainer-control applications. Simulation/grade and bike workout FIT journaling are not enabled in this build. Observed distance/time start at reception, and gaps are not extrapolated. Dedicated channels and trainer control are experimental and await real hardware verification.
+
+## Guided ANT+ discovery (b3)
+
+In Add integration → HA-IndoorTrainingCentral choose Discover ANT+ devices, wake the devices and submit. After a 12-second passive scan select HRM or FE-C; ID and transmission type are prefilled. Existing registered entries are filtered. Manual setup remains available. End any workout and disable existing ANT+ entries before scanning; scanning never interrupts their channels. Re-enable them afterwards. Cross-protocol migration is not included.
