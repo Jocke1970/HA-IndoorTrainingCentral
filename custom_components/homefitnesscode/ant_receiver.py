@@ -42,6 +42,8 @@ class AntReceiver:
             return
         sample = (self.decoders.setdefault(identity, HeartRateReceiver()).decode(payload, time.monotonic())
                   if identity[1] == 120 else decode_fec(payload))
+        if identity[1] == 17:
+            self.decoders.setdefault(identity, None)
         if sample is not None:
             self.loop.call_soon_threadsafe(self.on_sample, identity, sample)
 
