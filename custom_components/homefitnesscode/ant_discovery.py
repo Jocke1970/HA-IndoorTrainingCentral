@@ -40,19 +40,23 @@ async def discover(hass, seconds=12):
     def received(identity, sample):
         if identity in samples or len(samples) < 64:
             samples[identity] = {**samples.get(identity, {}), **sample}
+    error = None
     try:
         receiver = AntReceiver(asyncio.get_running_loop(), received)
         receiver.start()
         for _ in range(seconds):
             await asyncio.sleep(1)
             if receiver.status.startswith("error:"):
-                return {}, "ant_usb_error"
+                error = "ant_usb_error"
+                break
         if receiver.status != "receiving":
-            return {}, "ant_usb_error"
-        return samples, None
+            error = "ant_usb_error"
     finally:
         try:
             if receiver:
                 await receiver.stop()
         finally:
             hass.data[BUSY_KEY] = bool(receiver and receiver.thread and receiver.thread.is_alive())
+    if hass.data[BUSY_KEY] or (receiver and receiver.status.startswith('error:')):
+        error = 'ant_usb_error'
+    return ({}, error) if error else (samples, None)
