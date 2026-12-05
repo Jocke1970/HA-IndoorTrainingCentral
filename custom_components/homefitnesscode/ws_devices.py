@@ -1,15 +1,33 @@
 """Admin-only device discovery and registration via the existing config flow."""
 import asyncio
+import math
 import probatio
 from homeassistant.components import bluetooth, websocket_api
 from homeassistant.core import callback
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.helpers.storage import Store
-from .const import DOMAIN, SERVICE_FTMS, TACX_FEC_SERVICE, SERVICE_HRS
+from .const import CAP_DEFAULTS, DOMAIN, SERVICE_FTMS, TACX_FEC_SERVICE, SERVICE_HRS
 from .ant_discovery import discover, available_devices
 
 CACHE = DOMAIN + "_ui_discovery"
 PREFS = DOMAIN + "_device_preferences"
+LIMIT_MAX = {"speed": 30, "incline": 30, "power": 4000, "resistance": 100}
+
+
+def validated_limits(values):
+    if not isinstance(values, dict) or not values or set(values) - LIMIT_MAX.keys():
+        raise ValueError("Invalid limit keys")
+    result = {}
+    for key, value in values.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= LIMIT_MAX[key]:
+            raise ValueError(f"Invalid {key} limit")
+        result[f"max_{key}"] = float(value)
+    return result
+
+
+def selected_device(hass, prefs):
+    entry = hass.config_entries.async_get_entry(prefs.get("selected") or "")
+    return entry.entry_id if entry and entry.domain == DOMAIN and entry.disabled_by is None else None
 
 
 async def preferences(hass):
@@ -32,7 +50,8 @@ def training_busy(hass):
 def inventory(hass):
     states = hass.data.get(DOMAIN, {})
     return [{"entry_id": e.entry_id, "name": e.title, "profile": e.data.get("profile", "auto"),
-             "machine": e.data.get("machine", "auto"), "disabled": e.disabled_by is not None,
+             "machine": states[e.entry_id].data.get("machine_type", e.data.get("machine", "auto")) if e.entry_id in states else e.data.get("machine", "auto"),
+             "limits": {k: e.data.get(f"max_{k}", v) for k, v in CAP_DEFAULTS.items()}, "disabled": e.disabled_by is not None,
              "connected": bool(getattr(getattr(states.get(e.entry_id), "transport", None), "connected", False))}
             for e in hass.config_entries.async_entries(DOMAIN)]
 
@@ -46,19 +65,20 @@ def inventory(hass):
     probatio.Optional("name"): str,
     probatio.Optional("entry_id"): str,
     probatio.Optional("enabled"): bool,
+    probatio.Optional("limits"): dict,
 })
 @websocket_api.async_response
 async def ws_devices(hass, connection, msg):
     action = msg["action"]
     protocol = msg.get("protocol", "all")
-    if action not in ("list", "scan", "add", "rename", "enable", "select") or protocol not in ("all", "ble", "ant"):
+    if action not in ("list", "scan", "add", "rename", "enable", "select", "limits") or protocol not in ("all", "ble", "ant"):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Invalid device action or protocol")
         return
     if action == "list":
         _, prefs = await preferences(hass)
-        connection.send_result(msg["id"], {"registered": inventory(hass), "selected": prefs.get("selected")})
+        connection.send_result(msg["id"], {"registered": inventory(hass), "selected": selected_device(hass, prefs)})
         return
-    if action in ("rename", "enable", "select"):
+    if action in ("rename", "enable", "select", "limits"):
         entry = hass.config_entries.async_get_entry(msg.get("entry_id", ""))
         if entry is None or entry.domain != DOMAIN:
             connection.send_error(msg["id"], "not_found", "Unknown training device")
@@ -72,6 +92,13 @@ async def ws_devices(hass, connection, msg):
                 connection.send_error(msg["id"], "invalid_name", "Invalid device name")
                 return
             hass.config_entries.async_update_entry(entry, title=name)
+        elif action == "limits":
+            try:
+                limits = validated_limits(msg.get("limits"))
+            except ValueError as err:
+                connection.send_error(msg["id"], "invalid_limits", str(err))
+                return
+            hass.config_entries.async_update_entry(entry, data={**entry.data, **limits})
         elif action == "enable":
             if "enabled" not in msg:
                 connection.send_error(msg["id"], "invalid_format", "Missing enabled flag")
@@ -84,7 +111,7 @@ async def ws_devices(hass, connection, msg):
             store, prefs = await preferences(hass)
             await store.async_save({**prefs, "selected": entry.entry_id})
         _, prefs = await preferences(hass)
-        connection.send_result(msg["id"], {"registered": inventory(hass), "selected": prefs.get("selected")})
+        connection.send_result(msg["id"], {"registered": inventory(hass), "selected": selected_device(hass, prefs)})
         return
     if action == "scan":
         if training_busy(hass):
@@ -106,6 +133,9 @@ async def ws_devices(hass, connection, msg):
                 found[key] = {"key": key, "name": label, "protocol": "ant"}
         hass.data[CACHE] = (asyncio.get_running_loop().time(), found)
         connection.send_result(msg["id"], {"registered": inventory(hass), "found": list(found.values()), "ant_error": error})
+        return
+    if training_busy(hass):
+        connection.send_error(msg["id"], "training_busy", "Finish training before adding devices")
         return
     timestamp, found = hass.data.get(CACHE, (0, {}))
     key = msg.get("key")
