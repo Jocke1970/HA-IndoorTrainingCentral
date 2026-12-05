@@ -22,6 +22,7 @@
     setConfig(config){this.config=config||{};this.chosen=this.config.entry_id||null;this.fanSelected=this.config.headwind_entity||null;this.signature="";this.draw();}
     set hass(h){
       this.h=h;this.draw();
+      if(h.user?.is_admin&&!this._devicePreferenceRequested&&h.callWS){this._devicePreferenceRequested=true;void this.deviceManagerAction("list");}
       if(Date.now()-(this._lastCapturePoll||0)>5000){
         this._lastCapturePoll=Date.now();
         void this.refreshCapture();
@@ -344,6 +345,7 @@
       this.shadowRoot.querySelectorAll('[data-device-key]').forEach(button=>button.addEventListener('click',()=>{
         const id=button.dataset.deviceKey;
         if(!groups[id])return;
+        this._pendingDevicePreference=null;
         this.chosen=id===this.chosen?null:id;
         this.currentView="training";
         this.signature="";
@@ -385,7 +387,7 @@
       host.innerHTML='<div class="actions"><button data-dm-scan="all" '+(busy?'disabled':'')+'>Sök alla</button><button data-dm-scan="ble" '+(busy?'disabled':'')+'>Bluetooth</button><button data-dm-scan="ant" '+(busy?'disabled':'')+'>ANT+</button><button data-dm-refresh '+(busy?'disabled':'')+'>Uppdatera</button></div>'+
         '<p class="note" role="status">'+esc(this._deviceMessage||"Aktivera utrustningen före sökning. Endast administratörer kan lägga till enheter.")+'</p>'+
         '<h3>Registrerade enheter</h3>'+
-        (inventory.length?inventory.map(d=>'<div class="panel"><div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.profile)+' · '+(d.disabled?'Inaktiverad':d.connected?'Ansluten':'Frånkopplad')+(this._selectedDevice===d.entry_id?' · Vald':'')+'</span></div><div class="actions"><button data-dm-select="'+esc(d.entry_id)+'" '+(busy||d.disabled||!this.visibleDeviceIds(this.collect()).includes(d.entry_id)?'disabled':'')+'>Välj</button><button data-dm-rename="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>Byt namn</button><button data-dm-enable="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>'+(d.disabled?'Aktivera':'Inaktivera')+'</button></div></div>').join(""):'<p class="note">Inga enheter att visa.</p>')+
+        (inventory.length?inventory.map(d=>'<div class="panel"><div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.profile)+' · '+(d.disabled?'Inaktiverad':d.connected?'Ansluten':'Frånkopplad')+(this._selectedDevice===d.entry_id?' · Vald':'')+'</span></div><div class="actions"><button data-dm-select="'+esc(d.entry_id)+'" '+(busy||d.disabled||!this.visibleDeviceIds(this.collect()).includes(d.entry_id)?'disabled':'')+'>Välj</button><button data-dm-rename="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>Byt namn</button><button data-dm-enable="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>'+(d.disabled?'Aktivera':'Inaktivera')+'</button>'+(["bike","rower","treadmill","auto"].includes(d.machine)?'<button data-dm-limits="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>Styrgränser</button>':'')+'</div></div>').join(""):'<p class="note">Inga enheter att visa.</p>')+
         '<h3>Upptäckta enheter</h3>'+
         (results.length?results.map((d,i)=>'<div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.protocol.toUpperCase())+'</span><button data-dm-add="'+i+'" '+(busy?'disabled':'')+'>Lägg till</button></div>').join(""):'<p class="note">Inga nya enheter att visa.</p>')+
         (this._deviceAntError?'<p class="note">'+esc(errors[this._deviceAntError]||this._deviceAntError)+'</p>':'')+
@@ -406,6 +408,19 @@
         if(!d.disabled&&!window.confirm("Inaktivera "+d.name+"? Historik och registrering behålls."))return;
         void this.deviceManagerAction("enable",{entry_id:d.entry_id,enabled:d.disabled});
       }));
+      host.querySelectorAll('[data-dm-limits]').forEach(b=>b.addEventListener('click',()=>{
+        const d=inventory.find(x=>x.entry_id===b.dataset.dmLimits);if(!d)return;
+        const fields=d.machine==="treadmill"?["speed","incline"]:d.machine==="bike"||d.machine==="rower"?["power","resistance"]:["speed","incline","power","resistance"];
+        const limits={};
+        const names={speed:"Maxhastighet (km/h)",incline:"Maxlutning (%)",power:"Maxeffekt (W)",resistance:"Maxmotstånd"};
+        for(const k of fields){
+          const value=window.prompt(names[k],String(d.limits?.[k]??""));
+          if(value===null)return;
+          if(!value.trim()||!Number.isFinite(Number(value.replace(",",".")))){this._deviceMessage="Ogiltigt gränsvärde.";this.paintDeviceManager();return;}
+          limits[k]=Number(value.replace(",","."));
+        }
+        void this.deviceManagerAction("limits",{entry_id:d.entry_id,limits});
+      }));
       host.querySelectorAll('[data-dm-add]').forEach(b=>b.addEventListener('click',()=>{
         const d=results[Number(b.dataset.dmAdd)];if(!d)return;
         const name=window.prompt("Namn på enheten",d.name);
@@ -415,14 +430,19 @@
     async deviceManagerAction(action,extra={}){
       if(this._deviceBusy||!this.h?.callWS)return;
       this._deviceBusy=true;
-      this._deviceMessage=action==="scan"?"Söker efter enheter (ANT+ cirka 12 sekunder)…":"Hämtar enheter…";
+      if(action==="list"&&this._pendingDevicePreference){this.signature="";this.draw();}
+        this._deviceMessage=action==="scan"?"Söker efter enheter (ANT+ cirka 12 sekunder)…":"Hämtar enheter…";
       if(action==="scan"){this._deviceResults=[];this._deviceAntError=null;}
       this.paintDeviceManager();
       try{
         const result=await this.h.callWS({type:"homefitnesscode/devices",action,...extra});
         this._deviceInventory=result.registered||[];
-        if(Object.prototype.hasOwnProperty.call(result,"selected"))this._selectedDevice=result.selected;
-        if(action==="select"){this.chosen=result.selected;this.currentView="training";this._managerOpen=false;this.signature="";this.draw();void this.refreshWorkout();void this.refreshCapture();}
+        if(Object.prototype.hasOwnProperty.call(result,"selected")){
+          this._selectedDevice=result.selected;
+          if(action==="list"&&!this._preferenceRestored&&result.selected&& !this.config?.entry_id){this._pendingDevicePreference=result.selected;}
+          if(action==="list")this._preferenceRestored=true;
+        }
+        if(action==="select"){this._pendingDevicePreference=null;this.chosen=result.selected;this.currentView="training";this._managerOpen=false;this.signature="";this.draw();void this.refreshWorkout();void this.refreshCapture();}
         if(action==="scan"){this._deviceResults=result.found||[];this._deviceAntError=result.ant_error;}
         if(action==="add")this._deviceResults=(this._deviceResults||[]).filter(d=>d.key!==result.added);
         this._deviceMessage=action==="scan"?this._deviceResults.length+" nya enheter hittades.":action==="add"?"Enheten har registrerats.":"Enhetslistan uppdaterad.";
@@ -472,6 +492,7 @@
       if(!this.h)return;
       if(!this.shadowRoot)this.attachShadow({mode:"open"});
       const groups=this.collect(),ids=this.visibleDeviceIds(groups);
+      if(this._pendingDevicePreference&&ids.includes(this._pendingDevicePreference)){if(!this.chosen)this.chosen=this._pendingDevicePreference;this._pendingDevicePreference=null;}
       if(!ids.length){this.shadowRoot.innerHTML='<ha-card><div style="padding:22px">Inga maskiner registrerade. Konfigurera HA-IndoorTrainingCentral först.</div></ha-card>';this.signature="";return;}
       const key=ids.includes(this.chosen)?this.chosen:null;this.chosen=key;
       const g=groups[key]||{};
