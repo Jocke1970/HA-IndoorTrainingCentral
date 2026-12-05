@@ -45,8 +45,8 @@ def fixture(monkeypatch):
     return hass,entry,prefs,SimpleNamespace(send_result=Mock(),send_error=Mock())
 
 
-async def action(hass,conn,name,**kwargs):
-    await env["ws_devices"](hass,conn,{"id":1,"action":name,**kwargs})
+async def action(hass,conn,command,**kwargs):
+    await env["ws_devices"](hass,conn,{"id":1,"action":command,**kwargs})
 
 
 @pytest.mark.parametrize("value", [True, float("nan"),float("inf"),-1,4001,"100"])
