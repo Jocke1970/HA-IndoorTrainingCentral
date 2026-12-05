@@ -14,6 +14,7 @@ from .ws_capture import async_register as register_protocol_capture
 from .ws_workout import async_register as register_workout_api
 from .ws_devices import async_register as register_device_api
 from .ws_profiles import async_register as register_profile_api
+from .ws_session import async_register as register_session_api
 from .entity_catalog import inferred_machine, registered_metrics
 from homeassistant.helpers import entity_registry as er
 import logging
@@ -32,6 +33,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     register_workout_api(hass)
     register_device_api(hass)
     register_profile_api(hass)
+    register_session_api(hass)
     from .ant_probe import register_ant_probe
     hub = hass.data.setdefault(HUB_KEY, AntHub(hass))
     async def stop_ant(_event):
