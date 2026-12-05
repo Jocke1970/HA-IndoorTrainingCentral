@@ -385,17 +385,26 @@
       host.innerHTML='<div class="actions"><button data-dm-scan="all" '+(busy?'disabled':'')+'>Sök alla</button><button data-dm-scan="ble" '+(busy?'disabled':'')+'>Bluetooth</button><button data-dm-scan="ant" '+(busy?'disabled':'')+'>ANT+</button><button data-dm-refresh '+(busy?'disabled':'')+'>Uppdatera</button></div>'+
         '<p class="note" role="status">'+esc(this._deviceMessage||"Aktivera utrustningen före sökning. Endast administratörer kan lägga till enheter.")+'</p>'+
         '<h3>Registrerade enheter</h3>'+
-        (inventory.length?inventory.map(d=>'<div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.profile)+' · '+(d.disabled?'Inaktiverad':d.connected?'Ansluten':'Frånkopplad')+'</span><button data-dm-select="'+esc(d.entry_id)+'" '+(busy||d.disabled||!this.collect()[d.entry_id]?'disabled':'')+'>Välj</button></div>').join(""):'<p class="note">Inga enheter att visa.</p>')+
+        (inventory.length?inventory.map(d=>'<div class="panel"><div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.profile)+' · '+(d.disabled?'Inaktiverad':d.connected?'Ansluten':'Frånkopplad')+(this._selectedDevice===d.entry_id?' · Vald':'')+'</span></div><div class="actions"><button data-dm-select="'+esc(d.entry_id)+'" '+(busy||d.disabled||!this.visibleDeviceIds(this.collect()).includes(d.entry_id)?'disabled':'')+'>Välj</button><button data-dm-rename="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>Byt namn</button><button data-dm-enable="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>'+(d.disabled?'Aktivera':'Inaktivera')+'</button></div></div>').join(""):'<p class="note">Inga enheter att visa.</p>')+
         '<h3>Upptäckta enheter</h3>'+
         (results.length?results.map((d,i)=>'<div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.protocol.toUpperCase())+'</span><button data-dm-add="'+i+'" '+(busy?'disabled':'')+'>Lägg till</button></div>').join(""):'<p class="note">Inga nya enheter att visa.</p>')+
         (this._deviceAntError?'<p class="note">'+esc(errors[this._deviceAntError]||this._deviceAntError)+'</p>':'')+
-        '<p class="note">Välj öppnar träningsvyn. Ingen maskin startas. Passprofiler och broadcast är ännu inte aktiverade.</p>';
+        '<p class="note">Välj sparar önskad maskin och öppnar träningsvyn. Ingen maskin startas. Passprofiler och broadcast är ännu inte aktiverade.</p>';
       host.querySelectorAll('[data-dm-scan]').forEach(b=>b.addEventListener('click',()=>void this.deviceManagerAction('scan',{protocol:b.dataset.dmScan})));
       host.querySelector('[data-dm-refresh]')?.addEventListener('click',()=>void this.deviceManagerAction('list'));
       host.querySelectorAll('[data-dm-select]').forEach(b=>b.addEventListener('click',()=>{
         if(!this.collect()[b.dataset.dmSelect])return;
-        this.chosen=b.dataset.dmSelect;this.currentView="training";this._managerOpen=false;this.signature="";this.draw();
-        void this.refreshWorkout();void this.refreshCapture();
+        void this.deviceManagerAction("select",{entry_id:b.dataset.dmSelect});
+      }));
+      host.querySelectorAll('[data-dm-rename]').forEach(b=>b.addEventListener('click',()=>{
+        const d=inventory.find(x=>x.entry_id===b.dataset.dmRename);if(!d)return;
+        const name=window.prompt("Nytt namn",d.name);
+        if(name!==null&&name.trim())void this.deviceManagerAction("rename",{entry_id:d.entry_id,name:name.trim()});
+      }));
+      host.querySelectorAll('[data-dm-enable]').forEach(b=>b.addEventListener('click',()=>{
+        const d=inventory.find(x=>x.entry_id===b.dataset.dmEnable);if(!d)return;
+        if(!d.disabled&&!window.confirm("Inaktivera "+d.name+"? Historik och registrering behålls."))return;
+        void this.deviceManagerAction("enable",{entry_id:d.entry_id,enabled:d.disabled});
       }));
       host.querySelectorAll('[data-dm-add]').forEach(b=>b.addEventListener('click',()=>{
         const d=results[Number(b.dataset.dmAdd)];if(!d)return;
@@ -412,6 +421,8 @@
       try{
         const result=await this.h.callWS({type:"homefitnesscode/devices",action,...extra});
         this._deviceInventory=result.registered||[];
+        if(Object.prototype.hasOwnProperty.call(result,"selected"))this._selectedDevice=result.selected;
+        if(action==="select"){this.chosen=result.selected;this.currentView="training";this._managerOpen=false;this.signature="";this.draw();void this.refreshWorkout();void this.refreshCapture();}
         if(action==="scan"){this._deviceResults=result.found||[];this._deviceAntError=result.ant_error;}
         if(action==="add")this._deviceResults=(this._deviceResults||[]).filter(d=>d.key!==result.added);
         this._deviceMessage=action==="scan"?this._deviceResults.length+" nya enheter hittades.":action==="add"?"Enheten har registrerats.":"Enhetslistan uppdaterad.";
