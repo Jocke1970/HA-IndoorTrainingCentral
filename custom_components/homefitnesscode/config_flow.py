@@ -39,6 +39,38 @@ class HomeFitnessCodeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                   **{f"max_{k}": v for k, v in CAP_DEFAULTS.items()}}
         )
 
+    async def async_step_itc_discovery(self, user_input=None):
+        """Create an entry from an explicitly selected, recent UI discovery."""
+        from .ws_devices import CACHE
+        import asyncio
+        data = user_input or {}
+        key = data.get("key")
+        timestamp, found = self.hass.data.get(CACHE, (0, {}))
+        if key not in found or asyncio.get_running_loop().time() - timestamp > 120:
+            return self.async_abort(reason="ant_no_devices")
+        name = str(data.get("name") or found[key]["name"]).strip()[:100]
+        if found[key]["protocol"] == "ant":
+            profile, device, trans = key.split(":")
+            entry = {"name": name, "ant_device_id": int(device), "ant_transmission_type": int(trans)}
+            if profile == "ant_hrm":
+                return await self.async_step_ant(entry)
+            return await self.async_step_ant_trainer({**entry, "max_power": 200, "max_resistance": 10})
+        dev = next((d for d in bluetooth.async_discovered_service_info(self.hass, connectable=True)
+                    if d.address == key), None)
+        if dev is None:
+            return self.async_abort(reason="ant_no_devices")
+        self._found_address = key
+        self._found_name = name or dev.name or key
+        services = {str(x).lower() for x in dev.service_uuids}
+        self._found_hrs = SERVICE_HRS in services and not services.intersection({SERVICE_FTMS, TACX_FEC_SERVICE})
+        await self.async_set_unique_id(key)
+        self._abort_if_unique_id_configured()
+        headwind = (dev.name or "").upper().startswith(("HEADWIND", "KICKR HEADWIND"))
+        return self.async_create_entry(title=self._found_name, data={
+            "address": key, "profile": "wahoo_headwind" if headwind else "ble_hrs" if self._found_hrs else "auto",
+            "machine": "headwind" if headwind else "heart_rate_monitor" if self._found_hrs else "auto",
+            **{f"max_{k}": v for k, v in CAP_DEFAULTS.items()}})
+
     async def async_step_user(self, user_input=None):
         return self.async_show_menu(step_id="user", menu_options=["discover", "ble", "ant", "ant_trainer"])
 

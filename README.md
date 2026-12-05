@@ -29,7 +29,7 @@ This beta is distributed as a GitHub **pre-release**, not from the development b
 1. In Home Assistant go to **Settings → Marketplace → Add from link**.
 2. Add `https://github.com/Jocke1970/HA-IndoorTrainingCentral` as an **Integration**.
 3. Open HA-IndoorTrainingCentral in Marketplace and enable **Pre-release**.
-4. Install the newest `2026.11.0bN` pre-release (currently `2026.12.0b2`), not the `main` branch.
+4. Install the newest `2026.12.0bN` pre-release (currently `2026.12.0b4`), not the `main` branch.
 5. Open **Settings → Devices & services** and configure HA-IndoorTrainingCentral.
 6. For new dashboards, register `/indoor-training-central/indoor-training-central-card.js` as a JavaScript module and add:
 
@@ -42,6 +42,12 @@ Already configured dashboards still work with `type: custom:homefitnesscode-card
 Marketplace manages downloaded files and replaces the integration directory during updates. If HomeFitnessCode was previously installed manually, do not install a second copy into the same domain; first reconcile the previous installation. Initial tests should be read-only.
 
 The card discovers any installed HomeFitnessCode entity group and adapts to screen width.
+
+## Device Manager and training profiles (b4)
+
+Open **Enhetshantering** on the card to list, discover and register BLE/ANT+ devices, rename them, enable/disable entries, choose a preferred machine and edit configured control limits. Administrator access is required. ANT+ discovery needs exclusive access to the USB receiver; disable existing ANT+ entries first. BLE discovery reads HA's current connectable advertisements. Registration uses the existing config flow.
+
+Open **Träningsprofiler** to create, edit, duplicate or delete a named equipment combination. Profiles reference stable config entry IDs and are stored by HA in `.storage/homefitnesscode.training_profiles`. Default and selected profile preferences are saved. Profile selection opens the machine view; automatic application of HR/fan settings, session snapshots, profile import/export and additional accessories are future work. The FTMS broadcast checkbox stores intent only: no GATT server, advertising, external control or motor start is enabled by it. Test all new manager operations on actual HA hardware before relying on them.
 
 ## Safety and limitations
 
