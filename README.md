@@ -29,7 +29,7 @@ This beta is distributed as a GitHub **pre-release**, not from the development b
 1. In Home Assistant go to **Settings → Marketplace → Add from link**.
 2. Add `https://github.com/Jocke1970/HA-IndoorTrainingCentral` as an **Integration**.
 3. Open HA-IndoorTrainingCentral in Marketplace and enable **Pre-release**.
-4. Install the newest `2026.12.0bN` pre-release (currently `2026.12.0b4`), not the `main` branch.
+4. Install the newest `2026.12.0bN` pre-release (currently `2026.12.0b6`), not the `main` branch.
 5. Open **Settings → Devices & services** and configure HA-IndoorTrainingCentral.
 6. For new dashboards, register `/indoor-training-central/indoor-training-central-card.js` as a JavaScript module and add:
 
@@ -42,6 +42,10 @@ Already configured dashboards still work with `type: custom:homefitnesscode-card
 Marketplace manages downloaded files and replaces the integration directory during updates. If HomeFitnessCode was previously installed manually, do not install a second copy into the same domain; first reconcile the previous installation. Initial tests should be read-only.
 
 The card discovers any installed HomeFitnessCode entity group and adapts to screen width.
+
+## Session workflow (b6)
+
+Turn ITC on, choose equipment, connect and select an activity. The equipment editor collapses after connection is requested; the selected devices show connection status and protocol. Start the session using **Starta träningspass**; recording waits for physical activity. The master power button is green while enabled. When ITC is off, open **Träningshistorik** for saved summaries across equipment, with activity icons, filters and FIT downloads.
 
 ## Device Manager and training profiles (b4)
 
