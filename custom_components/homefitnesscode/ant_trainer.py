@@ -10,7 +10,9 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .ant_fec import encode_fec_target
 from .capture import ProtocolCapture
 from .const import DOMAIN, CAP_DEFAULTS
-from .session_manager import connection_allowed, control_allowed
+from .session_manager import KEY, connection_allowed, control_allowed
+from .workout import WorkoutJournal
+from .session_runtime import select_session_hr, observe_journal, journal_finalized
 
 _LOGGER = logging.getLogger(__name__)
 REQUEST_CAPABILITIES = bytes([70,255,255,255,255,1,54,1])
@@ -25,6 +27,8 @@ class AntTrainerState(DataUpdateCoordinator):
         self.entry, self.hub = entry, hub
         self.identity = (int(entry.data["ant_device_id"]), 17, int(entry.data["ant_transmission_type"]))
         self.capture = ProtocolCapture()
+        self.workouts = WorkoutJournal(hass.config.path('homefitnesscode','sessions'), entry.entry_id, entry.title, 'bike')
+        self.workouts.finalized_callback = lambda saved,error: journal_finalized(self,saved,error)
         self.transport = SimpleNamespace(connected=False, armed=False, has_control=False,
                                          machine_type="bike", tacx=None)
         self.data = {"machine_type": "bike", "protocol": "ant_fec", "connected": False,
@@ -66,6 +70,22 @@ class AntTrainerState(DataUpdateCoordinator):
         self.capture.record("rx", "ant_fec", None, decoded=sample, protocol="ant_fec")
         self.async_set_updated_data({**self.data, **sample, "connected": self.transport.connected,
                                      "armed": self.transport.armed})
+
+        if hasattr(self, "workouts"):
+            manager = self.hass.data[KEY]
+            if manager.allows_recording(self.entry.entry_id):
+                select_session_hr(self)
+                self.workouts.on_frame("rx", "ant_fec", None, decoded=sample, protocol="ant_fec")
+                observe_journal(self)
+
+    def workout_status(self):
+        return {**self.workouts.status(), "hr_preference": self.workouts.hr_preference}
+
+    def finish_workout(self):
+        self.transport.armed = False
+        self.targets.clear()
+        self.workouts.close("manual")
+        self.async_set_updated_data({**self.data, "armed":False})
 
     def fresh(self):
         return bool(self.transport.connected and self.last_seen and 0 <= time.monotonic()-self.last_seen <= 5)
@@ -162,6 +182,8 @@ class AntTrainerState(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         self.hub.ensure_running()
+        self.workouts.tick()
+        observe_journal(self)
         if not self.fresh():
             self.invalidate()
             return {**self.data, "connected": False, "armed": False, "fec_capabilities": None,
@@ -183,3 +205,4 @@ class AntTrainerState(DataUpdateCoordinator):
     async def shutdown(self):
         self.invalidate()
         await self.hub.detach(self)
+        await self.workouts.shutdown()
