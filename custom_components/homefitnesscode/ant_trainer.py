@@ -10,6 +10,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .ant_fec import encode_fec_target
 from .capture import ProtocolCapture
 from .const import DOMAIN, CAP_DEFAULTS
+from .session_manager import connection_allowed, control_allowed
 
 _LOGGER = logging.getLogger(__name__)
 REQUEST_CAPABILITIES = bytes([70,255,255,255,255,1,54,1])
@@ -88,6 +89,8 @@ class AntTrainerState(DataUpdateCoordinator):
         return 0, max(0, cap), 1 if kind == "power" else .5
 
     async def command(self, action):
+        if not control_allowed(self.hass, self.entry.entry_id):
+            raise PermissionError("ITC session control unavailable")
         if action != "arm":
             raise ValueError("FE-C supports local arm only")
         if not self.fresh() or not self.exclusive() or not self.caps & 3:
@@ -100,7 +103,7 @@ class AntTrainerState(DataUpdateCoordinator):
         if receiver is None:
             raise ConnectionError("ANT+ receiver unavailable")
         self.capture.record("tx", "ant_fec", payload, protocol="ant_fec")
-        await receiver.send(self.identity, payload, lambda: self.hub.receiver is receiver and guard())
+        await receiver.send(self.identity, payload, lambda: self.hub.receiver is receiver and connection_allowed(self.hass, self.entry.entry_id) and guard())
 
     async def _wait_status(self, generation, deadline):
         while self.status_generation <= generation:
@@ -119,7 +122,7 @@ class AntTrainerState(DataUpdateCoordinator):
             lower, upper, _ = self.limits(kind)
             if not math.isfinite(value) or not lower <= value <= upper:
                 raise ValueError("FE-C target outside configured limits")
-            guard = lambda: self.transport.armed and self.can_target(kind)
+            guard = lambda: control_allowed(self.hass, self.entry.entry_id) and self.transport.armed and self.can_target(kind)
             if not guard():
                 self.transport.armed = False
                 self.async_set_updated_data({**self.data, "armed": False})
