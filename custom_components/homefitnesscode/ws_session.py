@@ -1,9 +1,11 @@
 """Session manager API; preparation only until runtime lifecycle is wired."""
+import asyncio
 import probatio
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from .session_manager import KEY, SessionManager, ACTIVITIES
 from .ws_devices import inventory, training_busy
+from .device_lifecycle import LOCK_KEY, sync_devices
 
 
 @websocket_api.require_admin
@@ -14,8 +16,13 @@ from .ws_devices import inventory, training_busy
     probatio.Optional("profile"): dict,
     probatio.Optional("activity"): str,
 })
-@callback
-def ws_session(hass, connection, msg):
+@websocket_api.async_response
+async def ws_session(hass, connection, msg):
+    async with hass.data[LOCK_KEY]:
+        await handle_session(hass, connection, msg)
+
+
+async def handle_session(hass, connection, msg):
     manager = hass.data[KEY]
     action = msg["action"]
     revision = msg.get("revision")
@@ -44,6 +51,14 @@ def ws_session(hass, connection, msg):
     except ValueError as err:
         connection.send_error(msg["id"], "session_error", str(err))
         return
+    if action != "status":
+        try:
+            await sync_devices(hass)
+        except Exception as err:
+            connection.send_error(msg["id"], "lifecycle_error", str(err)[:160])
+            return
+        result = manager.snapshot()
+        devices = inventory(hass)
     connection.send_result(msg["id"], {**result, "devices": devices,
         "activities": ACTIVITIES, "runtime_available": False,
         "broadcast_available": False})
@@ -52,4 +67,5 @@ def ws_session(hass, connection, msg):
 @callback
 def async_register(hass):
     hass.data.setdefault(KEY, SessionManager())
+    hass.data.setdefault(LOCK_KEY, asyncio.Lock())
     websocket_api.async_register_command(hass, ws_session)
