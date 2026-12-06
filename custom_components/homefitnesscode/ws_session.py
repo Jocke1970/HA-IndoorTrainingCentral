@@ -6,6 +6,7 @@ from homeassistant.core import callback
 from .session_manager import KEY, SessionManager, ACTIVITIES
 from .ws_devices import inventory, training_busy
 from .device_lifecycle import LOCK_KEY, sync_devices
+from .session_runtime import selected_state, finish_selected
 
 
 @websocket_api.require_admin
@@ -43,15 +44,24 @@ async def handle_session(hass, connection, msg):
                 raise ValueError("Finish the existing workout first")
             result = manager.power_off(revision)
         elif action == "ready":
-            # Never advertise a live session until recording and connection
-            # lifecycle have been integrated with the manager.
-            raise ValueError("Session runtime is not yet available")
+            state = selected_state(hass)
+            if state is None or state.data.get("machine_type") != "treadmill":
+                raise ValueError("Recording currently supports treadmill only")
+            if not hasattr(state, "workouts") or state.workouts.active or state.workouts.finalizing:
+                raise ValueError("Workout journal unavailable or busy")
+            preference = manager.selection["heart_rate"]
+            state.workouts.hr_preference = None if preference == "auto" else "" if preference == "none" else preference
+            state.workouts._preroll.clear()
+            state.workouts._await_stationary = True
+            result = manager.ready(revision, msg.get("activity"), devices)
+        elif action == "finish":
+            result = finish_selected(hass, revision)
         else:
             raise ValueError("Invalid session action")
     except ValueError as err:
         connection.send_error(msg["id"], "session_error", str(err))
         return
-    if action != "status":
+    if action not in ("status", "finish"):
         try:
             await sync_devices(hass)
         except Exception as err:
@@ -60,7 +70,7 @@ async def handle_session(hass, connection, msg):
         result = manager.snapshot()
         devices = inventory(hass)
     connection.send_result(msg["id"], {**result, "devices": devices,
-        "activities": ACTIVITIES, "runtime_available": False,
+        "activities": ACTIVITIES, "runtime_available": True, "recording_machines": ["treadmill"],
         "broadcast_available": False})
 
 
