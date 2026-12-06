@@ -89,3 +89,22 @@ def test_fit_pause_timing_and_met(tmp_path):
     assert session.get("developer_fields")
     assert messages["record_mesgs"][0].get("developer_fields")
     assert 2.71 == pytest.approx(next(iter(messages["record_mesgs"][0]["developer_fields"].values())),abs=.01)
+
+@pytest.mark.parametrize("machine,channel,sport,sub_sport,metrics",[
+    ("bike","ant_fec","cycling","indoor_cycling",{"power_w":150,"cadence_rpm":84}),
+    ("rower","00002ad1","rowing","indoor_rowing",{"power_w":150,"stroke_rate_spm":24}),
+])
+def test_multisport_fit(tmp_path,machine,channel,sport,sub_sport,metrics):
+    raw=tmp_path/"multi.jsonl"
+    start="2026-12-06T12:00:00+00:00"
+    rows=[{"type":"session_start","timestamp":start,"machine_type":machine},
+          {"type":"frame","timestamp":start,"direction":"rx","characteristic":channel,"decoded":metrics}]
+    raw.write_text("\n".join(map(json.dumps,rows)))
+    target=fit.export_fit(raw,{"machine_type":machine,"started_at":start,"elapsed_s":10,
+                                "heart_rate_source":"training_machine"})
+    messages,errors=Decoder(Stream.from_file(str(target))).read()
+    assert not errors,errors
+    assert messages["session_mesgs"][0]["sport"]==sport
+    assert messages["session_mesgs"][0]["sub_sport"]==sub_sport
+    assert messages["record_mesgs"][0]["power"]==150
+    assert messages["record_mesgs"][0]["cadence"]==metrics.get("cadence_rpm",metrics.get("stroke_rate_spm"))
