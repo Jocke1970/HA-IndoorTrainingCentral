@@ -175,6 +175,7 @@
       ":host{display:block;color:var(--primary-text-color);container-type:inline-size}",
       "ha-card{border-radius:16px;overflow:hidden}",
       ".root{padding:20px;display:grid;gap:14px}",
+      ".itc-brand{display:flex;align-items:center;gap:9px;margin-bottom:4px}.itc-brand img{width:38px;height:38px;object-fit:contain}.itc-history-row{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--divider-color)}.itc-history-row>ha-icon{margin-top:3px}.itc-history-row>div{flex:1;min-width:0}.itc-history-row small{color:var(--secondary-text-color);display:block}.itc-history-row details{margin-top:6px}",
       ".root button.itc-green{background:#21853e;color:white;border-color:#21853e}.root button.itc-red{background:#b93232;color:white;border-color:#b93232}.root button:disabled{opacity:.55}.itc-device{display:flex;align-items:center;gap:10px;padding:8px 0}.itc-device span{flex:1;min-width:0}.itc-device small{display:block;color:var(--secondary-text-color);font-weight:400}.itc-device.disconnected{color:var(--disabled-text-color,#888)}.itc-device.disconnected strong{font-weight:400}.itc-device.connected{color:var(--primary-text-color);font-weight:700}.itc-device.connected .itc-link{color:var(--success-color,#21853e)}.itc-pending{color:var(--primary-color);font-weight:600}",
       ".head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}",
       ".device-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:9px}",
@@ -330,8 +331,8 @@
         '<div class="message" aria-live="polite"></div></section>'
       );
       this.shadowRoot.innerHTML='<style>'+this.styleText()+'</style><ha-card><div class="root">'+
-        '<header class="head"><div><div class="kicker">HA-INDOORTRAININGCENTRAL</div>'+
-        '<strong>'+esc(this.deviceName(g))+' · '+esc(this._session?.activity||type)+'</strong></div><button data-session-settings>⚙ Inställningar</button></header>'+
+        '<header class="head"><div><div class="itc-brand"><img src="/homefitnesscode/brand/icon.png" alt=""><span class="kicker">HA-INDOORTRAININGCENTRAL</span></div>'+
+        '<strong>'+esc(this.deviceName(groups[key]||{}))+' · '+esc(this._session?.activity||type)+'</strong></div><button data-session-settings>⚙ Inställningar</button></header>'+
         '<div data-machine-content'+(key?'':' hidden')+'>'+
         '<div data-view-panel="training"><p class="note" data-offline-training hidden>Maskinen är frånkopplad.</p><div data-live-training><div class="actions"><button data-display-mode>Träningsdisplay</button><span class="note" data-display-status hidden></span></div><div data-hr-reading aria-live="polite">– bpm</div>'+trainPanel+fanPanel+'</div>'+workoutPanel+'</div>'+
         '<div data-view-panel="history">'+historyPanel+'</div>'+
@@ -573,12 +574,12 @@
         this._session=result;
         if(action==="prepare"){this._equipmentEditing=false;this._managerOpen=false;this._profilesOpen=false;}
         if(action==="on"){this._equipmentEditing=true;}
-        if(result.phase==="off"&&previous&&previous!=="off"){this._historyKey=result.selection?.machine||this.chosen;this.currentView="training";void this.exitDisplayMode();}
+        if(result.phase==="off"&&previous&&previous!=="off"){this._globalHistory=null;this._historyKey=result.selection?.machine||this.chosen;this.currentView="training";void this.exitDisplayMode();}
         if(result.phase==="ready"&&previous!=="ready"){this.currentView="training";this._managerOpen=false;this._profilesOpen=false;this.fanSelected=result.selection?.fan||null;}
         if(action!=="status")this._sessionError="";
         if(changed||action!=="status")this.signature="";
       }catch(err){this._sessionError=err?.message||String(err);}
-      finally{this._sessionBusy=false;this._sessionPending=null;this.signature="";this.draw();}
+      finally{this._sessionBusy=false;this._sessionPending=null;if(action!=="status")this.signature="";this.draw();}
     }
     preparationView(){
       const session=this._session,phase=session?.phase||"loading";
@@ -590,8 +591,7 @@
       if(phase==="loading")content='<p class="note">Hämtar ITC-status…</p><button data-session-action="status">Uppdatera</button>';
       else if(phase==="off"){
         content='<p class="note">Aktivera ITC för att förbereda träningspasset.</p><details class="panel" data-off-history'+(this._historyOpen?' open':'')+'><summary>Träningshistorik</summary>'+
-          field("history","Träningsmaskin",[["","Välj maskin"],...choices(["bike","rower","treadmill"])],this._historyKey||"")+
-          '<div class="workout-note" data-workout-status></div><div class="workout-history" data-workout-history></div></details>';
+          '<div data-global-history></div></details>';
       }
       else if(phase==="discovery"||phase==="preparation"){
         const pending=this._sessionPending==="prepare";
@@ -618,7 +618,7 @@
             (!session.runtime_available?'<p class="note">Aktivitetsstart är spärrad tills inspelning och avslut är inkopplade.</p>':'')+'</section>';
         }
       }else content='<p class="note">'+esc(phase==="save_error"?session.error||"Sparfel":phase)+'</p>'+(phase==="save_error"?'<button data-session-action="retry_save">Försök spara igen</button>':"");
-      this.shadowRoot.innerHTML='<style>'+this.styleText()+'</style><ha-card><div class="root"><header class="head"><div><div class="kicker">HA-INDOORTRAININGCENTRAL</div><strong>'+esc(phase.toUpperCase())+'</strong></div>'+
+      this.shadowRoot.innerHTML='<style>'+this.styleText()+'</style><ha-card><div class="root"><header class="head"><div><div class="itc-brand"><img src="/homefitnesscode/brand/icon.png" alt=""><span class="kicker">HA-INDOORTRAININGCENTRAL</span></div><strong>'+esc(phase.toUpperCase())+'</strong></div>'+
         (phase==="loading"?'':'<button class="itc-power '+(phase==="off"?'':'itc-green')+'" data-session-action="'+(phase==="off"?'on':'off')+'" '+(["active","paused","finalizing","save_error"].includes(phase)?'disabled':'')+'>'+(phase==="off"?'⏻ På':'⏻ Av')+'</button>')+'</header>'+
         '<p class="note" role="status">'+esc(this._sessionError||"")+'</p>'+content+'</div></ha-card>';
       this.shadowRoot.querySelectorAll('[data-session-field]').forEach(el=>el.addEventListener('change',()=>{
@@ -627,8 +627,8 @@
         const connect=this.shadowRoot.querySelector('[data-session-action="prepare"]');if(connect)connect.disabled=!draft.machine||this._sessionPending==="prepare";
       }));
       this.shadowRoot.querySelector('[data-edit-equipment]')?.addEventListener('click',()=>{this._equipmentEditing=true;this.signature="";this.draw();});
-      this.shadowRoot.querySelector('[data-off-history]')?.addEventListener('toggle',e=>{this._historyOpen=e.target.open;if(e.target.open){this.chosen=this._historyKey||null;this.paintWorkout();void this.refreshWorkout();}});
-      if(phase==="off"&&this._historyOpen){this.chosen=this._historyKey||null;this.paintWorkout();}
+      this.shadowRoot.querySelector('[data-off-history]')?.addEventListener('toggle',e=>{this._historyOpen=e.target.open;if(e.target.open){this.paintGlobalHistory();void this.refreshGlobalHistory();}});
+      if(phase==="off"&&this._historyOpen){this.paintGlobalHistory();if(!this._globalHistory&&!this._historyLoading)void this.refreshGlobalHistory();}
       this.shadowRoot.querySelectorAll('[data-session-action]').forEach(el=>el.addEventListener('click',()=>{
         const action=el.dataset.sessionAction;
         if(action==="prepare")void this.sessionAction(action,{profile:{...draft,broadcast:{enabled:false,services:["ftms"],control:"read_only"}}});
@@ -757,6 +757,48 @@
       speed.placeholder=value!==null&&available?String(value):"0–100";
       this.shadowRoot.querySelector('[data-fan-apply]').disabled=!available;
       this.shadowRoot.querySelectorAll('[data-fan-preset]').forEach(btn=>btn.disabled=!available);
+    }
+    async refreshGlobalHistory(){
+      if(this._historyLoading||!this.h?.callWS)return;
+      this._historyLoading=true;this.paintGlobalHistory();
+      try{
+        const result=await this.h.callWS({type:"homefitnesscode/history",action:"list"});
+        this._globalHistory=result.sessions||[];this._historyError="";
+      }catch(err){this._historyError=err?.message||String(err);}
+      finally{this._historyLoading=false;this.paintGlobalHistory();}
+    }
+    paintGlobalHistory(){
+      const host=this.shadowRoot?.querySelector("[data-global-history]");if(!host)return;
+      const rows=this._globalHistory||[];
+      const icons={bike:"mdi:bike",rower:"mdi:rowing",treadmill:"mdi:treadmill"};
+      const names={bike:"Cykling",rower:"Rodd",treadmill:"Löpband"};
+      const filter=this._historyFilter||"all";
+      const visible=rows.filter(x=>filter==="all"||(x.machine_type||"treadmill")===filter);
+      host.innerHTML='<div class="actions"><select aria-label="Filtrera historik" data-history-filter>'+[["all","Alla aktiviteter"],["treadmill","Löpband"],["bike","Cykling"],["rower","Rodd"]].map(([id,name])=>'<option value="'+id+'" '+(id===filter?'selected':'')+'>'+name+'</option>').join("")+'</select><button title="Uppdatera historik" aria-label="Uppdatera historik" data-history-refresh><ha-icon icon="mdi:refresh"></ha-icon></button></div>'+
+        (this._historyError?'<p role="alert">'+esc(this._historyError)+'</p>':"")+
+        (this._historyLoading&&!rows.length?'<p>Hämtar historik…</p>':visible.length?visible.map(x=>{
+          const i=rows.indexOf(x),kind=x.machine_type||"treadmill",date=x.started_at?new Date(x.started_at).toLocaleString("sv-SE"):"Okänt datum";
+          const seconds=Math.max(0,Math.round(Number(x.elapsed_s)||0));
+          const duration=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
+          return '<div class="itc-history-row"><ha-icon icon="'+(icons[kind]||"mdi:run")+'"></ha-icon><div><strong>'+esc(x.session_name||names[kind]||"Träningspass")+'</strong><small>'+esc(date)+' · '+esc(names[kind]||kind)+' · '+esc(x.device_name||"")+'</small><small>'+duration+' · '+esc(x.distance_km||0)+' km · '+esc(x.energy_kcal||0)+' kcal</small><details><summary>Detaljer</summary><p class="note">'+(x.complete?'Sparat':'Ofullständigt pass')+(x.average_heart_rate_bpm?' · Puls '+esc(x.average_heart_rate_bpm)+' bpm':'')+'</p><div class="actions">'+(x.complete?'<button data-history-fit="'+i+'">Hämta FIT</button>':'')+'<button data-history-rename="'+i+'">Byt namn</button></div></details></div></div>';
+        }).join(""):'<p class="note">Inga sparade pass.</p>');
+      host.querySelector("[data-history-filter]").onchange=e=>{this._historyFilter=e.target.value;this.paintGlobalHistory();};
+      host.querySelector("[data-history-refresh]").onclick=()=>void this.refreshGlobalHistory();
+      host.querySelectorAll("[data-history-fit]").forEach(b=>b.onclick=()=>void this.archiveAction("fit_download",rows[Number(b.dataset.historyFit)]));
+      host.querySelectorAll("[data-history-rename]").forEach(b=>b.onclick=()=>{const row=rows[Number(b.dataset.historyRename)],name=prompt("Passnamn",row.session_name||"");if(name!==null)void this.archiveAction("rename",row,name);});
+    }
+    async archiveAction(action,row,name){
+      if(this._archiveBusy||!row)return;
+      this._archiveBusy=true;
+      try{
+        const result=await this.h.callWS({type:"homefitnesscode/history",action,entry_id:row.entry_id,session_id:row.id,...(name===undefined?{}:{name})});
+        if(action==="fit_download"){
+          const bytes=Uint8Array.from(atob(result.base64),c=>c.charCodeAt(0));
+          const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+          const a=document.createElement("a");a.href=url;a.download=result.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        }else await this.refreshGlobalHistory();
+      }catch(err){this._historyError=err?.message||String(err);this.paintGlobalHistory();}
+      finally{this._archiveBusy=false;}
     }
     paintWorkout(){
       const node=this.shadowRoot?.querySelector('[data-workout-status]');
