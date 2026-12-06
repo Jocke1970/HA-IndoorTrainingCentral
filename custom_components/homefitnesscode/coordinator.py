@@ -16,6 +16,7 @@ from .transport import Transport
 from .session_manager import KEY, connection_allowed, control_allowed
 from .capture import ProtocolCapture
 from .workout import WorkoutJournal
+from .session_runtime import observe_journal, journal_finalized
 from .entity_catalog import inferred_machine
 from .activity import observed_session_status
 from .maintenance import Maintenance
@@ -33,6 +34,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         self.capture = ProtocolCapture()
         self.workouts = WorkoutJournal(hass.config.path("homefitnesscode", "sessions"),
                                        entry.entry_id, entry.title)
+        self.workouts.finalized_callback = lambda saved, error: journal_finalized(self, saved, error)
         initial_kind = inferred_machine(dict(entry.data), entry.title)
         self.transport = Transport(
             hass, entry.data["address"], initial_kind,
@@ -86,6 +88,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         if not journal.active and direction == 'rx' and characteristic.lower().startswith('00002acd'):
             self.select_hr_source()
         journal.on_frame(direction, characteristic, payload, **kwargs)
+        observe_journal(self)
 
     async def async_prepare_maintenance(self):
         self.maintenance = Maintenance(await self._maintenance_store.async_load())
@@ -186,6 +189,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
             self._schedule_maintenance_save()
         self.targets.clear()  # no stale commands after reconnect
         self.workouts.close("bluetooth_disconnected")
+        observe_journal(self)
         self.lock_treadmill_control()
         self.async_set_updated_data({
             **self.data, "connected": False, "armed": False,
@@ -194,6 +198,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict:
         self.workouts.tick()
+        observe_journal(self)
         self._sync_treadmill_control()
         if self._maintenance_loaded and self.data.get('machine_type') == 'treadmill':
             self.data = {**self.data, **self._maintenance_snapshot()}
