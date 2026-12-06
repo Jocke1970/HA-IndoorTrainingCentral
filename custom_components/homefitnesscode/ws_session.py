@@ -45,12 +45,13 @@ async def handle_session(hass, connection, msg):
             result = manager.power_off(revision)
         elif action == "ready":
             state = selected_state(hass)
-            if state is None or state.data.get("machine_type") != "treadmill":
-                raise ValueError("Recording currently supports treadmill only")
+            if state is None or state.data.get("machine_type") not in ("treadmill", "bike", "rower"):
+                raise ValueError("Selected machine does not support recording")
             if not hasattr(state, "workouts") or state.workouts.active or state.workouts.finalizing:
                 raise ValueError("Workout journal unavailable or busy")
             preference = manager.selection["heart_rate"]
             state.workouts.hr_preference = None if preference == "auto" else "" if preference == "none" else preference
+            state.workouts.activity = msg.get("activity")
             state.workouts._preroll.clear()
             state.workouts._await_stationary = True
             result = manager.ready(revision, msg.get("activity"), devices)
@@ -70,7 +71,7 @@ async def handle_session(hass, connection, msg):
         result = manager.snapshot()
         devices = inventory(hass)
     connection.send_result(msg["id"], {**result, "devices": devices,
-        "activities": ACTIVITIES, "runtime_available": True, "recording_machines": ["treadmill"],
+        "activities": ACTIVITIES, "runtime_available": True, "recording_machines": ["treadmill", "bike", "rower"],
         "broadcast_available": False})
 
 
