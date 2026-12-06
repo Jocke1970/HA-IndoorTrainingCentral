@@ -13,6 +13,9 @@ from homeassistant.core import HomeAssistant, callback
 from .const import DOMAIN
 from .fit_export import export_fit, PROFILES, validate_fit
 from .workout import write_metadata
+from .session_manager import KEY
+from .session_runtime import finish_selected, observe_journal
+from .device_lifecycle import LOCK_KEY
 
 
 @websocket_api.require_admin
@@ -94,9 +97,19 @@ async def ws_workouts(
     elif msg["action"] == "keep_paused":
         journal.keep_paused()
     elif msg["action"] == "save":
-        state.finish_workout()
+        async with hass.data[LOCK_KEY]:
+            manager = hass.data[KEY]
+            if (manager.selection or {}).get("machine") != state.entry.entry_id:
+                connection.send_error(msg["id"], "session_error", "Not the selected workout")
+                return
+            try:
+                finish_selected(hass, manager.revision)
+            except ValueError as err:
+                connection.send_error(msg["id"], "session_error", str(err))
+                return
     else:
         journal.tick()
+        observe_journal(state)
     connection.send_result(msg["id"], state.workout_status())
 
 
