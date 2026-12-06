@@ -41,6 +41,7 @@ class ActivityMonitor:
     """Infer activity from fresh machine-specific observations, not flywheel speed."""
 
     def __init__(self, machine_type="treadmill", idle_seconds=None):
+        machine_type = "indoor_bike" if machine_type == "bike" else machine_type
         self.machine_type = machine_type
         self.idle_seconds = DEFAULT_IDLE_SECONDS[machine_type] if idle_seconds is None else idle_seconds
         if not 5 <= self.idle_seconds <= 300:
