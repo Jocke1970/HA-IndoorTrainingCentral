@@ -155,3 +155,28 @@ assert.ok(code.includes('if(name==="start")return;'),
 assert.ok(code.includes("!this.moving(group)"),
   "Steppers still require physically observed treadmill movement");
 console.log("Direct +/- treadmill FTMS controls without repeated confirmation checks passed");
+
+const stubRoot=()=>({innerHTML:"",querySelector(){return null;},querySelectorAll(){return []; }});
+const ui=new Card();
+ui.config={};ui.shadowRoot=stubRoot();ui.h={states:{},user:{is_admin:true}};
+ui._session={phase:"off",devices:[],runtime_available:true};
+ui.preparationView();
+assert.ok(ui.shadowRoot.innerHTML.includes("data-global-history"));
+assert.ok(ui.shadowRoot.innerHTML.includes("/homefitnesscode/brand/icon.png"));
+ui._session={phase:"discovery",devices:[{entry_id:"bike",name:"Tacx",machine:"bike",profile:"ant_fec",connected:false}],runtime_available:true};
+ui._sessionDraft={name:"Test",machine:"bike",heart_rate:"none",fan:null};
+ui._sessionPending="prepare";ui.preparationView();
+assert.ok(ui.shadowRoot.innerHTML.includes("Ansluter…"));
+ui._sessionPending=null;ui._equipmentEditing=false;
+ui._session.phase="preparation";ui._session.devices[0].connected=true;
+ui._session.selection={machine:"bike",machine_type:"bike",heart_rate:"none"};
+ui._session.activities={bike:["indoor_cycling"]};
+ui.preparationView();
+assert.ok(ui.shadowRoot.innerHTML.includes("Starta träningspass"));
+assert.ok(ui.shadowRoot.innerHTML.includes("itc-device connected"));
+assert.ok(!ui.shadowRoot.innerHTML.includes('data-session-field="machine"'));
+ui._session.phase="ready";ui._session.activity="indoor_cycling";
+ui.shell("bike","bike",{bike:connectedGroup("Tacx","bike","on","ready")});
+assert.ok(ui.shadowRoot.innerHTML.includes("data-session-settings"));
+assert.ok(ui.shadowRoot.innerHTML.includes("Tacx"));
+console.log("ITC preparation and actual active dashboard render checks passed");
