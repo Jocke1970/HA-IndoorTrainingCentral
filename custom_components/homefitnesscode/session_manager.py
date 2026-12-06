@@ -61,6 +61,7 @@ class SessionManager:
         selected = normalize_profile(profile, devices)
         machine = next(d for d in devices if d["entry_id"] == selected["machine"])
         self.selection = {**selected, "machine_type": machine["machine"],
+                          "auto_hr_entries": [d["entry_id"] for d in devices if not d["disabled"] and d["machine"] == "heart_rate_monitor"] if selected["heart_rate"] == "auto" else [],
                           "profile_id": profile.get("id")}
         self.activity = None
         return self._advance("preparation")
@@ -123,7 +124,7 @@ class SessionManager:
         if self.phase not in {"preparation", "ready", "active", "paused"} or not self.selection:
             return False
         return entry_id in (self.selection["machine"], self.selection.get("heart_rate"),
-                            self.selection.get("fan"))
+                            self.selection.get("fan")) or entry_id in self.selection.get("auto_hr_entries", [])
 
     def allows_control(self, entry_id):
         return self.allows_connection(entry_id) and self.phase in {"ready", "active", "paused"}
