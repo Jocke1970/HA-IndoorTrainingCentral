@@ -602,7 +602,7 @@
             '<button data-session-action="ready" '+(!session.runtime_available||!machine?.connected?'disabled':'')+'>Öppna träningsdisplay</button>'+
             (!session.runtime_available?'<p class="note">Aktivitetsstart är spärrad tills inspelning och avslut är inkopplade.</p>':'')+'</section>';
         }
-      }else content='<p class="note">'+esc(phase==="save_error"?session.error||"Sparfel":phase)+'</p>';
+      }else content='<p class="note">'+esc(phase==="save_error"?session.error||"Sparfel":phase)+'</p>'+(phase==="save_error"?'<button data-session-action="retry_save">Försök spara igen</button>':"");
       this.shadowRoot.innerHTML='<style>'+this.styleText()+'</style><ha-card><div class="root"><header class="head"><div><div class="kicker">HA-INDOORTRAININGCENTRAL</div><strong>'+esc(phase.toUpperCase())+'</strong></div>'+
         (phase==="loading"?'':'<button data-session-action="'+(phase==="off"?'on':'off')+'" '+(["active","paused","finalizing","save_error"].includes(phase)?'disabled':'')+'>'+(phase==="off"?'⏻ På':'⏻ Av')+'</button>')+'</header>'+
         '<p class="note" role="status">'+esc(this._sessionError||"")+'</p>'+content+'</div></ha-card>';
