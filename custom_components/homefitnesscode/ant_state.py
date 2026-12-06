@@ -124,7 +124,7 @@ class AntHeartRateState(DataUpdateCoordinator):
         self.async_set_updated_data({**self.data, **sample, "connected": self.transport.connected})
         if bpm is not None:
             for state in tuple(self.hass.data.get(DOMAIN, {}).values()):
-                if state.data.get("machine_type") == "treadmill" and hasattr(state, "workouts"):
+                if hasattr(state, "workouts"):
                     state.workouts.record_heart_rate(self.entry.entry_id, bpm, sample.get("rr_interval_ms"))
 
     async def _async_update_data(self):
