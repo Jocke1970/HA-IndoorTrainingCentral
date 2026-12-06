@@ -22,6 +22,7 @@
     setConfig(config){this.config=config||{};this.chosen=this.config.entry_id||null;this.fanSelected=this.config.headwind_entity||null;this.signature="";this.draw();}
     set hass(h){
       this.h=h;this.draw();
+      if(h.callWS&&Date.now()-(this._lastSessionPoll||0)>3000){this._lastSessionPoll=Date.now();void this.sessionAction("status");}
       if(h.user?.is_admin&&!this._devicePreferenceRequested&&h.callWS){this._devicePreferenceRequested=true;void this.deviceManagerAction("list");}
       if(Date.now()-(this._lastCapturePoll||0)>5000){
         this._lastCapturePoll=Date.now();
@@ -40,6 +41,7 @@
       if(!this._captureTimer)this._captureTimer=setInterval(()=>{
         void this.refreshCapture();
         void this.refreshWorkout();
+        void this.sessionAction("status");
       },5000);
     }
     disconnectedCallback(){
@@ -504,7 +506,9 @@
         if(action==="create"||action==="update")this._profileDraft=null;
         if(action==="select"){
           const p=this._profiles.profiles.find(x=>x.id===this._profiles.selected);
-          if(p&&this.visibleDeviceIds(this.collect()).includes(p.machine)){
+          if(p&&["discovery","preparation"].includes(this._session?.phase)){
+            this._sessionDraft=JSON.parse(JSON.stringify(p));this.signature="";this.draw();
+          }else if(p&&this.visibleDeviceIds(this.collect()).includes(p.machine)){
             this.chosen=p.machine;this.currentView="training";this.signature="";this.draw();
             void this.refreshWorkout();void this.refreshCapture();
           }
@@ -552,9 +556,69 @@
       const status=this.shadowRoot.querySelector("[data-display-status]");
       if(status){status.hidden=!this.displayMode;status.textContent=this._wakeLock?"Skärmen hålls vaken":"Skärmlås styrs av enheten";}
     }
+    async sessionAction(action,extra={}){
+      if(this._sessionBusy||!this.h?.callWS)return;
+      this._sessionBusy=true;
+      try{
+        const result=await this.h.callWS({type:"homefitnesscode/session",action,...(action==="status"?{}:{revision:this._session?.revision}),...extra});
+        const changed=this._session?.revision!==result.revision||this._session?.phase!==result.phase;
+        this._session=result;
+        if(action!=="status")this._sessionError="";
+        if(changed||action!=="status")this.signature="";
+      }catch(err){this._sessionError=err?.message||String(err);}
+      finally{this._sessionBusy=false;this.draw();}
+    }
+    preparationView(){
+      const session=this._session,phase=session?.phase||"loading";
+      const devices=session?.devices||[];
+      const draft=this._sessionDraft??={name:"Träningspass",machine:"",heart_rate:"auto",fan:null,broadcast:{enabled:false,services:["ftms"],control:"read_only"}};
+      const choices=(kinds)=>devices.filter(d=>!d.disabled&&kinds.includes(d.machine)).map(d=>[d.entry_id,d.name+" · "+d.profile+(d.connected?" · Ansluten":"")]);
+      const field=(key,label,items,value)=>'<label class="target">'+label+'<select data-session-field="'+key+'">'+items.map(([id,n])=>'<option value="'+esc(id)+'" '+(id===value?'selected':'')+'>'+esc(n)+'</option>').join("")+'</select></label>';
+      let content="";
+      if(phase==="loading")content='<p class="note">Hämtar ITC-status…</p><button data-session-action="status">Uppdatera</button>';
+      else if(phase==="off")content='<p class="note">Aktivera ITC för att förbereda träningspasset.</p>';
+      else if(phase==="discovery"||phase==="preparation"){
+        content='<section class="panel"><h3>1 · Utrustning</h3>'+
+          field("machine","Träningsmaskin",[["","Välj maskin"],...choices(["bike","rower","treadmill"])],draft.machine)+
+          field("heart_rate","Pulskälla",[["auto","Automatiskt"],["none","Ingen"],...choices(["heart_rate_monitor"])],draft.heart_rate)+
+          field("fan","Tillbehör",[["","Ingen fläkt"],...choices(["headwind"])],draft.fan||"")+
+          '<div class="actions"><button data-session-action="prepare">Anslut vald utrustning</button><button data-session-action="status">Uppdatera status</button></div></section>'+
+          '<details class="panel" data-device-manager'+(this._managerOpen?' open':'')+'><summary>Sök och administrera utrustning</summary><div data-device-manager-content></div></details>'+
+          '<details class="panel" data-training-profiles'+(this._profilesOpen?' open':'')+'><summary>Träningsprofiler</summary><div data-profile-content></div></details>';
+        if(phase==="preparation"){
+          const selected=session.selection||{};
+          const machine=devices.find(d=>d.entry_id===selected.machine);
+          const activities=session.activities?.[selected.machine_type]||[];
+          const names={walking:"Walking",running:"Running",indoor_cycling:"Indoor Cycling",virtual_cycling:"Virtual Cycling",indoor_rowing:"Indoor Rowing"};
+          content+='<section class="panel"><h3>2 · Broadcast</h3><p class="note">Av · Virtual Fitness Bridge är ännu inte tillgänglig.</p></section>'+
+            '<section class="panel"><h3>3 · Aktivitet</h3>'+field("activity","Aktivitet",activities.map(a=>[a,names[a]||a]),draft.activity||activities[0])+
+            '<p class="note">'+esc(machine?.connected?"Maskinen är ansluten.":"Väntar på vald maskin.")+'</p>'+
+            '<button data-session-action="ready" '+(!session.runtime_available||!machine?.connected?'disabled':'')+'>Öppna träningsdisplay</button>'+
+            (!session.runtime_available?'<p class="note">Aktivitetsstart är spärrad tills inspelning och avslut är inkopplade.</p>':'')+'</section>';
+        }
+      }else content='<p class="note">'+esc(phase==="save_error"?session.error||"Sparfel":phase)+'</p>';
+      this.shadowRoot.innerHTML='<style>'+this.styleText()+'</style><ha-card><div class="root"><header class="head"><div><div class="kicker">HA-INDOORTRAININGCENTRAL</div><strong>'+esc(phase.toUpperCase())+'</strong></div>'+
+        (phase==="loading"?'':'<button data-session-action="'+(phase==="off"?'on':'off')+'" '+(["active","paused","finalizing","save_error"].includes(phase)?'disabled':'')+'>'+(phase==="off"?'⏻ På':'⏻ Av')+'</button>')+'</header>'+
+        '<p class="note" role="status">'+esc(this._sessionError||"")+'</p>'+content+'</div></ha-card>';
+      this.shadowRoot.querySelectorAll('[data-session-field]').forEach(el=>el.addEventListener('change',()=>{draft[el.dataset.sessionField]=el.value||null;}));
+      this.shadowRoot.querySelectorAll('[data-session-action]').forEach(el=>el.addEventListener('click',()=>{
+        const action=el.dataset.sessionAction;
+        if(action==="prepare")void this.sessionAction(action,{profile:{...draft,broadcast:{enabled:false,services:["ftms"],control:"read_only"}}});
+        else if(action==="ready")void this.sessionAction(action,{activity:this.shadowRoot.querySelector('[data-session-field="activity"]')?.value});
+        else void this.sessionAction(action);
+      }));
+      this.paintDeviceManager();this.paintProfiles();
+      this.shadowRoot.querySelector('[data-device-manager]')?.addEventListener('toggle',e=>{this._managerOpen=e.target.open;if(e.target.open)void this.deviceManagerAction("list");});
+      this.shadowRoot.querySelector('[data-training-profiles]')?.addEventListener('toggle',e=>{this._profilesOpen=e.target.open;if(e.target.open)void this.profileAction("list");});
+    }
     draw(){
       if(!this.h)return;
       if(!this.shadowRoot)this.attachShadow({mode:"open"});
+      if(!this._session||!["ready","active","paused"].includes(this._session.phase)||!this._session.runtime_available){
+        const stamp="session:"+JSON.stringify(this._session)+":"+String(this._sessionError||"");
+        if(this.signature!==stamp){this.signature=stamp;this.preparationView();}return;
+      }
+      this.chosen=this._session.selection?.machine||null;
       const groups=this.collect(),ids=this.visibleDeviceIds(groups);
       if(this._pendingDevicePreference&&ids.includes(this._pendingDevicePreference)){if(!this.chosen)this.chosen=this._pendingDevicePreference;this._pendingDevicePreference=null;}
       if(!ids.length){this.shadowRoot.innerHTML='<ha-card><div style="padding:22px">Inga maskiner registrerade. Konfigurera HA-IndoorTrainingCentral först.</div></ha-card>';this.signature="";return;}
