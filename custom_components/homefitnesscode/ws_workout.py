@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import re
+import json
+from pathlib import Path
 from datetime import datetime
 
 import voluptuous
@@ -153,5 +155,64 @@ def _download_fit(directory, session, profile, name):
     return {"filename": filename, "base64": base64.b64encode(data).decode("ascii")}
 
 
+def _archive_history(root):
+    """Read persisted summaries across devices, including disabled entries."""
+    rows = []
+    for path in root.glob("*/*.summary.json"):
+        try:
+            if path.resolve().parent.parent != root.resolve():
+                continue
+            row = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(row, dict) or row.get("id") != path.name.removesuffix(".summary.json"):
+                continue
+            rows.append({**row, "entry_id": path.parent.name})
+        except (OSError, ValueError, TypeError):
+            continue
+    return sorted(rows, key=lambda x: str(x.get("started_at") or ""), reverse=True)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({
+    voluptuous.Required("type"): "homefitnesscode/history",
+    voluptuous.Required("action"): voluptuous.In(("list", "fit_download", "rename")),
+    voluptuous.Optional("entry_id"): str,
+    voluptuous.Optional("session_id"): str,
+    voluptuous.Optional("name"): str,
+})
+@websocket_api.async_response
+async def ws_history(hass, connection, msg):
+    root = Path(hass.config.path("homefitnesscode", "sessions"))
+    try:
+        rows = await asyncio.to_thread(_archive_history, root)
+        if msg["action"] == "list":
+            connection.send_result(msg["id"], {"sessions": rows})
+            return
+        row = next((x for x in rows if x["entry_id"] == msg.get("entry_id")
+                    and x["id"] == msg.get("session_id")), None)
+        if row is None:
+            raise ValueError("Unknown archived workout")
+        directory = root / row["entry_id"]
+        if directory.resolve().parent != root.resolve():
+            raise ValueError("Invalid archive path")
+        if msg["action"] == "fit_download":
+            if not row.get("complete"):
+                raise ValueError("Incomplete recording")
+            result = await asyncio.to_thread(_download_fit, directory, row,
+                row.get("fit_profile", "native"), row.get("session_name", "Training"))
+        else:
+            row = dict(row)
+            row.pop("entry_id")
+            result = await asyncio.to_thread(_rename_session, directory, row, msg.get("name", ""))
+            state = hass.data.get(DOMAIN, {}).get(msg.get("entry_id"))
+            if state is not None and hasattr(state, "workouts"):
+                for item in state.workouts.history:
+                    if item.get("id") == row["id"]:
+                        item.update(result)
+        connection.send_result(msg["id"], result)
+    except (OSError, ValueError, TypeError, KeyError) as err:
+        connection.send_error(msg["id"], "history_error", str(err)[:160])
+
+
 def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_workouts)
+    websocket_api.async_register_command(hass, ws_history)

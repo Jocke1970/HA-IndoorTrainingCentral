@@ -1,14 +1,14 @@
-## 2026.12.0b5 – Session Edition
+## 2026.12.0b6 – UI & UX Polish
 
-- Central ITC master power, global status entities and a shared session state machine.
-- Preparation workflow: select devices and heart-rate source, connect, choose activity, then show the activity dashboard.
-- Session-selected BLE/ANT+ connections, local control permissions and equipment cleanup.
-- Automatic heart-rate selection and locked source during recording.
-- Generalized workout journals for treadmill, bike (BLE FTMS, Tacx BLE FE-C and ANT+ FE-C) and FTMS rower.
-- FIT export v7 with activity-specific sport metadata, power and cadence; treadmill-only ACSM MET.
-- Automatic ITC power-off after successful archive finalization; save-error retry; history accessible with ITC off.
-- No remote treadmill start/resume. ITC power-off does not stop physical equipment.
+- Green ITC power indicator while enabled; green enable and red disable buttons.
+- Compact selected-equipment summary after connection request, with connection feedback and protocol labels.
+- Connected devices use bold theme-aware text and connection icons; disconnected devices are grey.
+- Icon-based BLE and ANT+ discovery buttons and explicit Start training session action.
+- Existing ITC logo in preparation and activity headers.
+- Unified persisted workout history across equipment, including disabled devices; activity icons, filters, details, rename and FIT download.
+- Fixed active dashboard header rendering and preserved UI state during status polling.
+- Expanded UI smoke tests to exercise preparation and active dashboard render paths.
 
-### Beta limitations and practical validation
+### Beta limitations
 
-This is a substantial lifecycle change. Automated tests use isolated fixtures and Garmin SDK decoding, not a running Home Assistant installation or physical equipment. Verify integration startup, global switch registration, discovery, selected-device connection and disconnection, heart-rate routing, and real activity recording before relying on controls. ANT+ FE-C capabilities and radio command acknowledgement need hardware validation. Broadcast transport remains unavailable. Distance/time counters and rowing telemetry must be validated on actual devices. Incomplete recordings and disk-write failures may require manual recovery; do not assume every failed export is retryable. Main is unchanged.
+Live Home Assistant UI testing and real equipment verification are still required. This release focuses on UI and archive access, not new machine-control functionality or virtual broadcast. History covers persisted summary files, not unrecovered raw-only journals. The main branch is unchanged.
