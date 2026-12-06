@@ -582,6 +582,17 @@ class WorkoutJournal:
         self._saves.add(task)
         task.add_done_callback(self._saves.discard)
 
+    def retry_finalize(self):
+        if self.active or self.finalizing or self.path is None:
+            raise ValueError("No failed workout available for retry")
+        if self.error and self.error.startswith(("disk_write_error", "write_queue_full")):
+            raise ValueError("Recording data was lost; raw archive requires manual recovery")
+        self.finalizing = True
+        self.error = None
+        task = asyncio.create_task(self._finalize(self.path))
+        self._saves.add(task)
+        task.add_done_callback(self._saves.discard)
+
     async def _finalize(self, path: Path) -> None:
         saved = False
         try:
