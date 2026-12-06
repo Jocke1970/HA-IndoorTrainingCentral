@@ -17,6 +17,7 @@ from homeassistant.components import bluetooth
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .capture import ProtocolCapture
+from .session_manager import connection_allowed, control_allowed
 from .headwind_protocol import CONTROL, MODES, decode_notification, mode_command, percent_command
 
 DEVICE_INFO_FW = "00002a26-0000-1000-8000-00805f9b34fb"
@@ -66,6 +67,9 @@ class HeadwindState(DataUpdateCoordinator[dict[str, Any]]):
             self.async_set_updated_data({**self.data, **values, "connected": self.connected})
 
     async def _async_update_data(self) -> dict[str, Any]:
+        if not connection_allowed(self.hass, self.entry.entry_id):
+            await self.shutdown()
+            return {**self.data, "connected": False}
         try:
             await self.connect()
         except Exception as err:
@@ -75,6 +79,8 @@ class HeadwindState(DataUpdateCoordinator[dict[str, Any]]):
 
     async def connect(self) -> None:
         async with self._connect_lock:
+            if not connection_allowed(self.hass, self.entry.entry_id):
+                return
             if self.connected:
                 return
             device = bluetooth.async_ble_device_from_address(
@@ -87,6 +93,8 @@ class HeadwindState(DataUpdateCoordinator[dict[str, Any]]):
                 disconnected_callback=self._disconnected,
             )
             try:
+                if not connection_allowed(self.hass, self.entry.entry_id):
+                    raise PermissionError("ITC connection revoked")
                 if client.services.get_characteristic(CONTROL) is None:
                     raise ConnectionError("Wahoo HEADWIND BLE characteristic absent")
                 firmware = None
@@ -115,7 +123,7 @@ class HeadwindState(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _send(self, command: bytes) -> None:
         async with self._command_lock:
-            if not self.connected or self._client is None:
+            if not control_allowed(self.hass, self.entry.entry_id) or not self.connected or self._client is None:
                 raise ConnectionError("HEADWIND disconnected; no command sent")
             self.capture.record("tx", CONTROL, command,
                                 decoded={"attempted": True}, protocol="wahoo_headwind_ble")
@@ -142,6 +150,8 @@ class HeadwindState(DataUpdateCoordinator[dict[str, Any]]):
                 await self._client.write_gatt_char(CONTROL, manual, response=True)
                 self.capture.record("tx", CONTROL, speed,
                                     decoded={"attempted": True}, protocol="wahoo_headwind_ble")
+                if not control_allowed(self.hass, self.entry.entry_id):
+                    raise PermissionError("ITC control revoked")
                 await self._client.write_gatt_char(CONTROL, speed, response=True)
 
     async def shutdown(self) -> None:

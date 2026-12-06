@@ -66,7 +66,7 @@ async def test_manual_stop_and_new_session(tmp_path):
     await j.async_prepare()
     send(j, speed=1)
     j.close("manual")
-    await asyncio.sleep(.01)
+    await asyncio.gather(*tuple(j._saves))
     send(j, speed=0)
     send(j, speed=2)
     assert j.active
@@ -122,6 +122,7 @@ async def test_manual_save_while_belt_moving_does_not_create_new_session(tmp_pat
     j.close("manual")
     send(j, speed=2)
     assert j.active is False
+    await asyncio.gather(*tuple(j._saves))
     send(j, speed=0)
     send(j, speed=1.5)
     assert j.active is True
@@ -229,3 +230,22 @@ async def test_retention_settings_survive_restart(tmp_path):
     with pytest.raises(ValueError):
         await again.set_fit_profile(retain_raw=True)
     await again.shutdown()
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("machine,channel,first,second",[
+    ("bike","ant_fec",{"cadence_rpm":80,"power_w":120},{"cadence_rpm":85,"power_w":150}),
+    ("bike","00002ad2",{"cadence_rpm":80},{"cadence_rpm":90}),
+    ("rower","00002ad1",{"stroke_count":10},{"stroke_count":11,"stroke_rate_spm":22}),
+])
+async def test_machine_recording(tmp_path,machine,channel,first,second):
+    j=m.WorkoutJournal(tmp_path,"multi","Trainer",machine)
+    await j.async_prepare()
+    j.on_frame("rx",channel,None,decoded=first)
+    j.on_frame("rx",channel,None,decoded=second)
+    assert j.active
+    j.on_frame("rx",channel,None,decoded={**second,"elapsed_s":12,"distance_km":.02})
+    j.close()
+    await j.shutdown()
+    assert j.history[0]["machine_type"]==machine
+    assert j.history[0]["fit_available"],j.history[0]
+    assert j.history[0]["average_met"] is None

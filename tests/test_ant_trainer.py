@@ -12,6 +12,7 @@ import pytest
 root = Path(__file__).parents[1] / "custom_components/homefitnesscode"
 env = {"asyncio": asyncio, "math": math, "time": time, "DOMAIN": "homefitnesscode",
        "CAP_DEFAULTS": {"power": 200, "resistance": 10}, "_LOGGER": logging.getLogger(__name__),
+       "control_allowed": lambda hass, entry_id: hass.data.get("test_session_allowed", False),
        "BITS": {"resistance": 1, "power": 2},
        "REQUEST_STATUS": bytes([70,255,255,255,255,1,71,1]),
        "REQUEST_CAPABILITIES": bytes([70,255,255,255,255,1,54,1])}
@@ -25,9 +26,9 @@ exec(compile(ast.fix_missing_locations(ast.Module(body=[cls], type_ignores=[])),
 
 def state_fixture(replies):
     s = env["AntTrainerState"]()
-    s.entry = SimpleNamespace(data={"max_power": 200, "max_resistance": 10})
+    s.entry = SimpleNamespace(entry_id="trainer", data={"max_power": 200, "max_resistance": 10})
     s.identity = (123,17,5)
-    s.hass = SimpleNamespace(data={"homefitnesscode": {}})
+    s.hass = SimpleNamespace(data={"homefitnesscode": {}, "test_session_allowed": True})
     s.capture = Mock()
     s.transport = SimpleNamespace(connected=True, armed=False, has_control=True)
     s.data = {"machine_type": "bike", "protocol": "ant_fec"}
@@ -116,3 +117,15 @@ def test_counter_rollover_and_gap():
     assert result["elapsed_s"] == 1
     c.update(page(0,0,0x24),21)
     assert c.update(page(1,1),22)["elapsed_s"] == 0
+
+@pytest.mark.asyncio
+async def test_session_revocation_blocks_targets():
+    s,sent = state_fixture(iter([]))
+    await s.command("arm")
+    s.hass.data["test_session_allowed"] = False
+    with pytest.raises(PermissionError):
+        await s.set_target("power",100)
+    assert not s.transport.armed
+    with pytest.raises(PermissionError):
+        await s.command("arm")
+    assert not sent

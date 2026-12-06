@@ -14,6 +14,8 @@ from .ws_capture import async_register as register_protocol_capture
 from .ws_workout import async_register as register_workout_api
 from .ws_devices import async_register as register_device_api
 from .ws_profiles import async_register as register_profile_api
+from .ws_session import async_register as register_session_api
+from .global_entities import async_register as register_global_entities
 from .entity_catalog import inferred_machine, registered_metrics
 from homeassistant.helpers import entity_registry as er
 import logging
@@ -32,12 +34,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     register_workout_api(hass)
     register_device_api(hass)
     register_profile_api(hass)
+    register_session_api(hass)
     from .ant_probe import register_ant_probe
     hub = hass.data.setdefault(HUB_KEY, AntHub(hass))
     async def stop_ant(_event):
         await hub.shutdown()
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop_ant)
     register_ant_probe(hass)
+    await register_global_entities(hass)
     return True
 
 
@@ -59,8 +63,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
              if entry.data.get('profile') == 'wahoo_headwind'
              else HFCState(hass, entry))
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = state
-    if isinstance(state, HFCState):
+    if isinstance(state, (HFCState, AntTrainerState)):
         await state.workouts.async_prepare()
+    if isinstance(state, HFCState):
         await state.async_prepare_maintenance()
     platforms = ['sensor', 'binary_sensor'] if isinstance(state, AntHeartRateState) else PLATFORMS
     try:

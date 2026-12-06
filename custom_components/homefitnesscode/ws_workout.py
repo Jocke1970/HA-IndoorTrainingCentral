@@ -6,26 +6,29 @@ import base64
 import re
 from datetime import datetime
 
-import probatio
+import voluptuous
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN
 from .fit_export import export_fit, PROFILES, validate_fit
 from .workout import write_metadata
+from .session_manager import KEY
+from .session_runtime import finish_selected, observe_journal
+from .device_lifecycle import LOCK_KEY
 
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({
-    probatio.Required("type"): "homefitnesscode/workouts",
-    probatio.Required("entry_id"): str,
-    probatio.Required("action"): str,
-    probatio.Optional("hr_source"): str,
-    probatio.Optional("session_id"): str,
-    probatio.Optional("profile"): str,
-    probatio.Optional("name"): str,
-    probatio.Optional("idle_seconds"): int,
-    probatio.Optional("retain_raw"): bool,
+    voluptuous.Required("type"): "homefitnesscode/workouts",
+    voluptuous.Required("entry_id"): str,
+    voluptuous.Required("action"): str,
+    voluptuous.Optional("hr_source"): str,
+    voluptuous.Optional("session_id"): str,
+    voluptuous.Optional("profile"): str,
+    voluptuous.Optional("name"): str,
+    voluptuous.Optional("idle_seconds"): int,
+    voluptuous.Optional("retain_raw"): bool,
 })
 @websocket_api.async_response
 async def ws_workouts(
@@ -94,9 +97,19 @@ async def ws_workouts(
     elif msg["action"] == "keep_paused":
         journal.keep_paused()
     elif msg["action"] == "save":
-        state.finish_workout()
+        async with hass.data[LOCK_KEY]:
+            manager = hass.data[KEY]
+            if (manager.selection or {}).get("machine") != state.entry.entry_id:
+                connection.send_error(msg["id"], "session_error", "Not the selected workout")
+                return
+            try:
+                finish_selected(hass, manager.revision)
+            except ValueError as err:
+                connection.send_error(msg["id"], "session_error", str(err))
+                return
     else:
         journal.tick()
+        observe_journal(state)
     connection.send_result(msg["id"], state.workout_status())
 
 

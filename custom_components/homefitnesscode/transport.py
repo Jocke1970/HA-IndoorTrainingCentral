@@ -27,6 +27,8 @@ class Transport:
                  capture: ProtocolCapture | None = None,
                  on_frame: Callable[..., None] | None = None):
         self.hass = hass
+        self.connection_allowed = lambda: False
+        self.control_allowed = lambda: False
         self.address = address
         self.preferred = preferred
         self.profile_name = profile_name
@@ -135,6 +137,8 @@ class Transport:
 
     async def connect(self) -> None:
         async with self._connect_lock:
+            if not self.connection_allowed():
+                return
             if self.connected:
                 return
             ble_device = bluetooth.async_ble_device_from_address(
@@ -147,6 +151,8 @@ class Transport:
                 disconnected_callback=self._disconnected,
             )
             try:
+                if not self.connection_allowed():
+                    raise PermissionError("ITC connection revoked")
                 services = client.services
                 self.gatt_inventory = [f"{service.uuid}/{characteristic.uuid}"
                                        for service in services
@@ -245,6 +251,10 @@ class Transport:
                 raise
 
     async def disconnect(self) -> None:
+        async with self._connect_lock:
+            await self._disconnect_locked()
+
+    async def _disconnect_locked(self) -> None:
         self._motion_at = 0.0
         client, self.client = self.client, None
         self.tacx = None
@@ -279,6 +289,7 @@ class Transport:
         values = {"speed_kmh": round(data.speed * 3.6, 2)} if data.speed is not None else {}
         if data.heart_rate is not None:
             values["heart_rate_bpm"] = data.heart_rate
+        self._capture('rx', 'tacx_decoded', decoded=values, protocol='tacx_fec')
         self.on_data(values)
 
     def _tacx_specific(self, data) -> None:
@@ -287,10 +298,13 @@ class Transport:
             values["power_w"] = data.instantaneous_power
         if data.instantaneous_cadence is not None and data.instantaneous_cadence != 0xFF:
             values["cadence_rpm"] = data.instantaneous_cadence
+        self._capture('rx', 'tacx_decoded', decoded=values, protocol='tacx_fec')
         self.on_data(values)
 
     async def _write(self, payload: bytes, *, need_arm: bool = True) -> None:
         async with self._write_lock:
+            if not self.control_allowed():
+                raise PermissionError("ITC session control unavailable")
             if not self.connected or not self.has_control or self.client is None:
                 raise ConnectionError("FTMS control not available")
             if need_arm and not self.armed:
@@ -312,14 +326,18 @@ class Transport:
                 self._waiter = None
 
     async def arm(self) -> None:
+        if not self.control_allowed():
+            raise PermissionError("ITC session control unavailable")
         if self.tacx is not None and self.connected:
             # FE-C over BLE has no FTMS request-control opcode; local opt-in only.
             self.armed = True
             return
         await self._write(b"\x00", need_arm=False)  # Request Control, 0x00
-        self.armed = True
+        self.armed = self.control_allowed()
 
     async def target(self, kind: str, value: float) -> None:
+        if not self.control_allowed():
+            raise PermissionError("ITC session control unavailable")
         if not self.supports_target(kind):
             raise ValueError(f"{kind} target not advertised by machine")
         if self.tacx is not None:

@@ -1,7 +1,7 @@
 {
   "domain": "homefitnesscode",
   "name": "HA-IndoorTrainingCentral",
-  "version": "2026.12.0b4",
+  "version": "2026.12.0b5",
   "documentation": "https://github.com/Jocke1970/HA-IndoorTrainingCentral",
   "codeowners": [
     "@Jocke1970"
@@ -9,7 +9,10 @@
   "config_flow": true,
   "dependencies": [
     "bluetooth",
-    "bluetooth_adapters"
+    "bluetooth_adapters",
+    "switch",
+    "sensor",
+    "binary_sensor"
   ],
   "bluetooth": [
     {

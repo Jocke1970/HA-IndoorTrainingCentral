@@ -8,6 +8,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .ant_channels import AntChannels
 from .capture import ProtocolCapture
 from .const import DOMAIN
+from .session_manager import connection_allowed
 
 _LOGGER = logging.getLogger(__name__)
 HUB_KEY = DOMAIN + "_ant_hub"
@@ -17,6 +18,7 @@ class AntHub:
     def __init__(self, hass):
         self.hass = hass
         self.members = {}
+        self.registered = {}
         self.receiver = None
         self.lock = asyncio.Lock()
         self.reconfiguring = False
@@ -24,8 +26,35 @@ class AntHub:
 
     async def attach(self, state):
         async with self.lock:
-            self.members[state.identity] = state
-            await self.reconfigure()
+            self.registered[state.identity] = state
+            await self._sync_locked()
+
+    async def sync_selection(self):
+        async with self.lock:
+            await self._sync_locked()
+
+    async def _sync_locked(self):
+        wanted = {identity: state for identity, state in self.registered.items()
+                  if connection_allowed(self.hass, state.entry.entry_id)}
+        if set(wanted) == set(self.members):
+            self.ensure_running()
+            return
+        self.generation += 1
+        self.reconfiguring = True
+        try:
+            for state in self.members.values():
+                state.transport.connected = state.transport.armed = False
+                if hasattr(state, "invalidate"):
+                    state.invalidate()
+                if hasattr(state.transport, "_hr_at"):
+                    state.transport._hr_at = 0.0
+                state.async_set_updated_data({**state.data, "connected": False, "armed": False})
+            self.members = wanted
+            if self.receiver:
+                await self.receiver.stop()
+        finally:
+            self.reconfiguring = False
+        self.ensure_running()
 
     async def reconfigure(self):
         if self.receiver and self.receiver.thread and self.receiver.thread.is_alive():
@@ -57,20 +86,18 @@ class AntHub:
 
     def on_sample(self, identity, sample):
         state = self.members.get(identity)
-        if state is not None and not self.reconfiguring:
+        if state is not None and not self.reconfiguring and connection_allowed(self.hass, state.entry.entry_id):
             state.receive(sample)
 
     async def detach(self, state):
         async with self.lock:
-            if self.members.get(state.identity) is state:
-                self.members.pop(state.identity)
-            if not self.members and self.receiver:
-                await self.receiver.stop()
-            elif self.members:
-                await self.reconfigure()
+            if self.registered.get(state.identity) is state:
+                self.registered.pop(state.identity)
+            await self._sync_locked()
 
     async def shutdown(self):
         async with self.lock:
+            self.registered.clear()
             self.members.clear()
             self.generation += 1
             if self.receiver:
@@ -97,7 +124,7 @@ class AntHeartRateState(DataUpdateCoordinator):
         self.async_set_updated_data({**self.data, **sample, "connected": self.transport.connected})
         if bpm is not None:
             for state in tuple(self.hass.data.get(DOMAIN, {}).values()):
-                if state.data.get("machine_type") == "treadmill" and hasattr(state, "workouts"):
+                if hasattr(state, "workouts"):
                     state.workouts.record_heart_rate(self.entry.entry_id, bpm, sample.get("rr_interval_ms"))
 
     async def _async_update_data(self):

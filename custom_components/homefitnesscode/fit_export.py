@@ -12,7 +12,7 @@ from uuid import UUID
 EPOCH = datetime(1989, 12, 31, tzinfo=timezone.utc)
 U8, U16, U32, S16, ENUM = 2, 0x84, 0x86, 0x83, 0
 STRING, BYTE, FLOAT = 7, 13, 0x88
-EXPORT_VERSION = 6
+EXPORT_VERSION = 7
 PROFILES = {"native": (255, 1, "HA-IndoorTrainingCentral"),
             "fenix7pro": (1, 4375, "fenix 7 Pro")}
 FORMATS = {U8: ("B", 255), U16: ("H", 65535), U32: ("I", 4294967295),
@@ -88,6 +88,11 @@ def validate_fit(data):
 def export_fit(raw, summary, *, profile="native", target=None):
     """Export one record per second, excluding pre-roll and idle close delay."""
     manufacturer, product, creator = PROFILES[profile]
+    machine = summary.get("machine_type", "treadmill")
+    sport, sub_sport = {"treadmill": ("running", "treadmill"), "bike": ("cycling", "indoor_cycling"), "rower": ("rowing", "indoor_rowing")}[machine]
+    if machine == "treadmill" and summary.get("activity") == "walking":
+        sport = "walking"
+    channels = {"treadmill": ("00002acd",), "bike": ("00002ad2", "tacx_decoded", "ant_fec"), "rower": ("00002ad1",)}[machine]
     start = fit_time(summary["started_at"])
     duration = int(summary["elapsed_s"])
     if duration <= 0:
@@ -125,10 +130,10 @@ def export_fit(raw, summary, *, profile="native", target=None):
                 if isinstance(rr, (int, float)) and math.isfinite(rr) and 250 <= rr <= 3000:
                     rr_buckets.setdefault(stamp, []).append(round(rr))
             elif (row.get("type") == "frame" and row.get("direction") == "rx"
-                  and row.get("characteristic", "").lower().startswith("00002acd")):
+                  and row.get("characteristic", "").lower().startswith(channels)):
                 values = row.get("decoded") or {}
                 bucket = buckets.setdefault(stamp, {})
-                for key in ("speed_kmh", "distance_km", "incline_percent", "heart_rate_bpm"):
+                for key in ("speed_kmh", "distance_km", "incline_percent", "heart_rate_bpm", "power_w", "cadence_rpm", "stroke_rate_spm"):
                     if key in values and not (external and key == "heart_rate_bpm"):
                         bucket[key] = values[key]
     if pause_start is not None:
@@ -145,7 +150,7 @@ def export_fit(raw, summary, *, profile="native", target=None):
     def included(stamp):
         return start <= stamp <= end and not any(a <= stamp < b for a,b in pauses) and (pause_start is None or stamp < pause_start)
     buckets = {t:v for t,v in buckets.items() if included(t)}
-    if not any(any(v.get(k) is not None for k in ("speed_kmh", "distance_km", "heart_rate_bpm", "incline_percent")) for v in buckets.values()):
+    if not any(any(v.get(k) is not None for k in ("speed_kmh", "distance_km", "heart_rate_bpm", "incline_percent", "power_w", "cadence_rpm", "stroke_rate_spm")) for v in buckets.values()):
         raise ValueError("FIT requires at least one valid record")
     from garmin_fit_sdk import Encoder, Decoder, Stream, Profile, BASE_TYPE
     ids = Profile["mesg_num"]
@@ -179,16 +184,17 @@ def export_fit(raw, summary, *, profile="native", target=None):
             next_pause = next(pending, None)
         speed, grade = v.get("speed_kmh"), v.get("incline_percent")
         met = None
-        if isinstance(speed,(int,float)) and isinstance(grade,(int,float)) and 0.2 < speed <= 30 and 0 <= grade <= 30:
+        if machine == "treadmill" and isinstance(speed,(int,float)) and isinstance(grade,(int,float)) and 0.2 < speed <= 30 and 0 <= grade <= 30:
             h, vert = (0.1,1.8) if speed < 8 else (0.2,0.9)
             met = (3.5 + speed * 1000 / 60 * (h + vert * grade / 100)) / 3.5
         if rr_buckets.get(stamp):
             write("HRV", time=[rr/1000 for rr in rr_buckets[stamp]])
-        if not any(v.get(k) is not None for k in ("speed_kmh","distance_km","incline_percent","heart_rate_bpm")):
+        if not any(v.get(k) is not None for k in ("speed_kmh","distance_km","incline_percent","heart_rate_bpm","power_w","cadence_rpm","stroke_rate_spm")):
             continue
         write("RECORD", timestamp=stamp, heart_rate=scaled(v.get("heart_rate_bpm")),
               distance=v["distance_km"]*1000 if v.get("distance_km") is not None else None,
-              speed=speed/3.6 if speed is not None else None, grade=grade,
+              speed=speed/3.6 if speed is not None else None, grade=grade if machine == "treadmill" else None,
+              power=scaled(v.get("power_w")), cadence=scaled(v.get("stroke_rate_spm") if machine == "rower" else v.get("cadence_rpm")),
               developer_fields={0:met} if met is not None else None)
     while next_pause is not None:
         write("EVENT", timestamp=next_pause[0], event="timer", event_type="stop_all")
@@ -202,9 +208,9 @@ def export_fit(raw, summary, *, profile="native", target=None):
                   max_speed=summary.get("max_speed_kmh",0)/3.6,
                   avg_heart_rate=scaled(summary.get("average_heart_rate_bpm")),
                   max_heart_rate=scaled(summary.get("max_heart_rate_bpm")) or None,
-                  sport="running", message_index=0)
+                  sport=sport, message_index=0)
     write("LAP", **common)
-    write("SESSION", **common, sub_sport="treadmill", first_lap_index=0, num_laps=1,
+    write("SESSION", **common, sub_sport=sub_sport, first_lap_index=0, num_laps=1,
           developer_fields={i:summary[k] for i,k in ((1,"average_met"),(2,"max_met"),(3,"met_minutes")) if summary.get(k) is not None})
     offset = int(datetime.fromisoformat(summary["started_at"]).astimezone().utcoffset().total_seconds())
     write("ACTIVITY", timestamp=end, total_timer_time=duration, num_sessions=1,
