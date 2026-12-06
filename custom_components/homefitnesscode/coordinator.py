@@ -18,7 +18,7 @@ from .capture import ProtocolCapture
 from .workout import WorkoutJournal
 from .session_runtime import observe_journal, journal_finalized
 from .entity_catalog import inferred_machine
-from .activity import observed_session_status
+from .activity import observed_session_status, ActivityMonitor
 from .maintenance import Maintenance
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -36,6 +36,9 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
                                        entry.entry_id, entry.title)
         self.workouts.finalized_callback = lambda saved, error: journal_finalized(self, saved, error)
         initial_kind = inferred_machine(dict(entry.data), entry.title)
+        self.workouts.machine_type = initial_kind
+        if initial_kind in ('bike', 'rower'):
+            self.workouts.activity_monitor = ActivityMonitor(initial_kind)
         self.transport = Transport(
             hass, entry.data["address"], initial_kind,
             entry.data.get("profile", "auto"), self._received, self._disconnected,
@@ -85,7 +88,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         if not manager or not manager.allows_recording(self.entry.entry_id):
             return
         journal = self.workouts
-        if not journal.active and direction == 'rx' and characteristic.lower().startswith('00002acd'):
+        if not journal.active and direction == 'rx':
             self.select_hr_source()
         journal.on_frame(direction, characteristic, payload, **kwargs)
         observe_journal(self)
@@ -158,7 +161,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         )
         if machine == 'heart_rate_monitor' and self.transport.connected and 'heart_rate_bpm' in values:
             for state in self.hass.data.get(DOMAIN, {}).values():
-                if state.data.get('machine_type') == 'treadmill' and hasattr(state, 'workouts'):
+                if hasattr(state, 'workouts'):
                     state.workouts.record_heart_rate(self.entry.entry_id, values['heart_rate_bpm'], values.get('rr_interval_ms'))
         maintenance = {}
         if machine == "treadmill" and self._maintenance_loaded:
