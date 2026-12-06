@@ -60,12 +60,19 @@ async def handle_session(hass, connection, msg):
             result = manager.ready(revision, msg.get("activity"), devices)
         elif action == "finish":
             result = finish_selected(hass, revision)
+        elif action == "retry_save":
+            manager._expect(revision, {"save_error"})
+            state = selected_state(hass)
+            if state is None or not hasattr(state, "workouts"):
+                raise ValueError("Workout journal unavailable")
+            state.workouts.retry_finalize()
+            result = manager.retry_save(revision)
         else:
             raise ValueError("Invalid session action")
     except ValueError as err:
         connection.send_error(msg["id"], "session_error", str(err))
         return
-    if action not in ("status", "finish"):
+    if action not in ("status", "finish", "retry_save"):
         try:
             await sync_devices(hass)
         except Exception as err:
