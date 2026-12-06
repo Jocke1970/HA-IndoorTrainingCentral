@@ -322,6 +322,7 @@ class WorkoutJournal:
         self.pause_pending = False
         self.activity_monitor = ActivityMonitor()
         self.finalizing = False
+        self.finalized_callback = None
         self.error: str | None = None
         self.path: Path | None = None
         self.started_at: str | None = None
@@ -457,7 +458,7 @@ class WorkoutJournal:
                  *, decoded: dict | None = None, error: str | None = None,
                  protocol: str | None = None) -> None:
         """Tee transport frames into session journal without changing control."""
-        if self._worker is None:
+        if self._worker is None or self.finalizing:
             return
         now = time.monotonic()
         timestamp = utc_now()
@@ -554,6 +555,10 @@ class WorkoutJournal:
         self.finalizing = True
         self._await_stationary = reason in ("manual", "size_limit", "duration_limit")
         if self.path is None:
+            self.finalizing = False
+            self.error = "Missing workout path"
+            if self.finalized_callback:
+                self.finalized_callback(False, self.error)
             return
         path = self.path
         self._enqueue(path, {"type": "session_end", "timestamp": utc_now(), "reason": reason})
@@ -562,17 +567,25 @@ class WorkoutJournal:
         task.add_done_callback(self._saves.discard)
 
     async def _finalize(self, path: Path) -> None:
+        saved = False
         try:
             await self._queue.join()
-            summary = await asyncio.to_thread(_write_summary, path, self.fit_profile, self.retain_raw)
+            summary = await asyncio.to_thread(_write_summary, path, self.fit_profile, self.retain_raw or bool(self.error))
             if summary:
                 self.history = [summary] + [item for item in self.history
                                             if item.get("id") != summary["id"]]
                 self.history = self.history[:KEEP_HISTORY]
-        except (OSError, ValueError) as err:
+                saved = bool(summary.get("complete") and summary.get("fit_available") and not self.error)
+                if not saved:
+                    self.error = self.error or summary.get("fit_error") or "Incomplete workout or missing FIT archive"
+            else:
+                self.error = self.error or "No workout summary"
+        except (OSError, ValueError, TypeError, OverflowError) as err:
             self.error = "summary_error: " + str(err)[:160]
         finally:
             self.finalizing = False
+            if self.finalized_callback:
+                self.finalized_callback(saved, self.error)
 
     def status(self) -> dict:
         return {
