@@ -6,7 +6,7 @@ import base64
 import re
 from datetime import datetime
 
-import probatio
+import voluptuous
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
@@ -20,15 +20,15 @@ from .device_lifecycle import LOCK_KEY
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({
-    probatio.Required("type"): "homefitnesscode/workouts",
-    probatio.Required("entry_id"): str,
-    probatio.Required("action"): str,
-    probatio.Optional("hr_source"): str,
-    probatio.Optional("session_id"): str,
-    probatio.Optional("profile"): str,
-    probatio.Optional("name"): str,
-    probatio.Optional("idle_seconds"): int,
-    probatio.Optional("retain_raw"): bool,
+    voluptuous.Required("type"): "homefitnesscode/workouts",
+    voluptuous.Required("entry_id"): str,
+    voluptuous.Required("action"): str,
+    voluptuous.Optional("hr_source"): str,
+    voluptuous.Optional("session_id"): str,
+    voluptuous.Optional("profile"): str,
+    voluptuous.Optional("name"): str,
+    voluptuous.Optional("idle_seconds"): int,
+    voluptuous.Optional("retain_raw"): bool,
 })
 @websocket_api.async_response
 async def ws_workouts(
