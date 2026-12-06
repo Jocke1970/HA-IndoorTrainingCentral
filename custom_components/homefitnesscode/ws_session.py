@@ -1,6 +1,6 @@
 """Session manager API; preparation only until runtime lifecycle is wired."""
 import asyncio
-import probatio
+import voluptuous
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from .session_manager import KEY, SessionManager, ACTIVITIES
@@ -11,11 +11,11 @@ from .session_runtime import selected_state, finish_selected
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({
-    probatio.Required("type"): "homefitnesscode/session",
-    probatio.Required("action"): str,
-    probatio.Optional("revision"): int,
-    probatio.Optional("profile"): dict,
-    probatio.Optional("activity"): str,
+    voluptuous.Required("type"): "homefitnesscode/session",
+    voluptuous.Required("action"): str,
+    voluptuous.Optional("revision"): int,
+    voluptuous.Optional("profile"): dict,
+    voluptuous.Optional("activity"): str,
 })
 @websocket_api.async_response
 async def ws_session(hass, connection, msg):
