@@ -1,7 +1,7 @@
 """Administrator-only websocket commands for opt-in protocol capture."""
 from __future__ import annotations
 
-import probatio
+import voluptuous
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
@@ -10,9 +10,9 @@ from .const import DOMAIN
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({
-    probatio.Required("type"): "homefitnesscode/protocol_capture",
-    probatio.Required("entry_id"): str,
-    probatio.Required("action"): str,
+    voluptuous.Required("type"): "homefitnesscode/protocol_capture",
+    voluptuous.Required("entry_id"): str,
+    voluptuous.Required("action"): str,
 })
 @callback
 def ws_protocol_capture(
