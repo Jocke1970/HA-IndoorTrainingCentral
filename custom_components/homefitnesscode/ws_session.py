@@ -51,6 +51,9 @@ async def handle_session(hass, connection, msg):
                 raise ValueError("Workout journal unavailable or busy")
             preference = manager.selection["heart_rate"]
             state.workouts.hr_preference = None if preference == "auto" else "" if preference == "none" else preference
+            state.workouts.machine_type = state.data["machine_type"]
+            from .activity import ActivityMonitor
+            state.workouts.activity_monitor = ActivityMonitor(state.workouts.machine_type, state.workouts.activity_monitor.idle_seconds)
             state.workouts.activity = msg.get("activity")
             state.workouts._preroll.clear()
             state.workouts._await_stationary = True
