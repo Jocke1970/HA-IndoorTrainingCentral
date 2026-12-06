@@ -15,6 +15,7 @@ from .ws_workout import async_register as register_workout_api
 from .ws_devices import async_register as register_device_api
 from .ws_profiles import async_register as register_profile_api
 from .ws_session import async_register as register_session_api
+from .global_entities import async_register as register_global_entities
 from .entity_catalog import inferred_machine, registered_metrics
 from homeassistant.helpers import entity_registry as er
 import logging
@@ -40,6 +41,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         await hub.shutdown()
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop_ant)
     register_ant_probe(hass)
+    await register_global_entities(hass)
     return True
 
 
