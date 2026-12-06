@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 
 from .const import CAP_DEFAULTS, DOMAIN
 from .transport import Transport
+from .session_manager import KEY, connection_allowed, control_allowed
 from .capture import ProtocolCapture
 from .workout import WorkoutJournal
 from .entity_catalog import inferred_machine
@@ -38,6 +39,8 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
             entry.data.get("profile", "auto"), self._received, self._disconnected,
             capture=self.capture, on_frame=self._journal_frame,
         )
+        self.transport.connection_allowed = lambda: connection_allowed(hass, entry.entry_id)
+        self.transport.control_allowed = lambda: control_allowed(hass, entry.entry_id)
         self.data = {"connected": False, "armed": False, "session_status": "unknown",
                      "machine_type": initial_kind,
                      "protocol": entry.data.get("profile", "auto")}
@@ -76,6 +79,9 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         return {**self.workouts.status(), "hr_preference": self.workouts.hr_preference}
 
     def _journal_frame(self, direction, characteristic, payload, **kwargs):
+        manager = self.hass.data.get(KEY)
+        if not manager or not manager.allows_recording(self.entry.entry_id):
+            return
         journal = self.workouts
         if not journal.active and direction == 'rx' and characteristic.lower().startswith('00002acd'):
             self.select_hr_source()
@@ -192,6 +198,9 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         if self._maintenance_loaded and self.data.get('machine_type') == 'treadmill':
             self.data = {**self.data, **self._maintenance_snapshot()}
             self._schedule_maintenance_save()
+        if not connection_allowed(self.hass, self.entry.entry_id):
+            await self.transport.disconnect()
+            return {**self.data, "connected": False, "armed": False, "session_status": "disconnected"}
         try:
             await self.transport.connect()
         except Exception as err:
@@ -228,6 +237,8 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         return lower, upper, max(step, 0.1)
 
     async def set_target(self, kind: str, value: float) -> None:
+        if not control_allowed(self.hass, self.entry.entry_id):
+            raise PermissionError("ITC session control unavailable")
         if self.transport.machine_type == "treadmill" and not self._can_auto_arm():
             self.lock_treadmill_control()
             raise PermissionError("Active physical treadmill workout required")
@@ -241,6 +252,8 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
         self._received({})
 
     async def command(self, action: str) -> None:
+        if not control_allowed(self.hass, self.entry.entry_id):
+            raise PermissionError("ITC session control unavailable")
         if action == "arm":
             if self.transport.machine_type == "treadmill" and not self._can_auto_arm():
                 raise PermissionError("Physical treadmill workout required")
