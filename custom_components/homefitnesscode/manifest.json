@@ -9,7 +9,10 @@
   "config_flow": true,
   "dependencies": [
     "bluetooth",
-    "bluetooth_adapters"
+    "bluetooth_adapters",
+    "switch",
+    "sensor",
+    "binary_sensor"
   ],
   "bluetooth": [
     {
