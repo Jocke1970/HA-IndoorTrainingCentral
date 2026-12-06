@@ -15,12 +15,17 @@ class SessionManager:
     """One session per HA instance; synchronous transitions are atomic on the HA loop."""
 
     def __init__(self):
+        self._listeners = set()
         self.revision = 0
         self.phase = "off"
         self.session_id = None
         self.selection = None
         self.activity = None
         self.error = None
+
+    def subscribe(self, listener):
+        self._listeners.add(listener)
+        return lambda: self._listeners.discard(listener)
 
     def snapshot(self):
         return {"revision": self.revision, "phase": self.phase,
@@ -38,6 +43,8 @@ class SessionManager:
     def _advance(self, phase):
         self.phase = phase
         self.revision += 1
+        for listener in tuple(self._listeners):
+            listener()
         return self.snapshot()
 
     def power_on(self, revision):
