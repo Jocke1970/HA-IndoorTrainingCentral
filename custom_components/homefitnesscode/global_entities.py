@@ -3,6 +3,9 @@
 These are deliberately independent of individual equipment config entries.
 """
 from homeassistant.core import callback, ServiceCall
+from homeassistant.components.switch import SwitchEntity, DATA_COMPONENT as SWITCH_COMPONENT
+from homeassistant.components.sensor import SensorEntity, DATA_COMPONENT as SENSOR_COMPONENT
+from homeassistant.components.binary_sensor import BinarySensorEntity, DATA_COMPONENT as BINARY_COMPONENT
 from homeassistant.exceptions import HomeAssistantError
 from .const import DOMAIN
 from .session_manager import KEY
@@ -35,29 +38,65 @@ async def set_power(hass, enabled):
         return manager.snapshot()
 
 
-@callback
-def publish(hass):
-    manager = hass.data[KEY]
-    state = manager.snapshot()
-    selection = state["selection"] or {}
-    attrs = {"revision": state["revision"], "session_id": state["session_id"]}
-    for entity_id, value, name, icon in (
-        (SWITCH, "on" if state["enabled"] else "off", "ITC", "mdi:power"),
-        (STATUS, state["phase"], "ITC status", "mdi:state-machine"),
-        (ACTIVITY, state["activity"] or "none", "ITC active activity", "mdi:run"),
-        (PROFILE, selection.get("name") or "none", "ITC active profile", "mdi:account-cog"),
-        (ACTIVE, "on" if state["active"] else "off", "ITC session active", "mdi:timer"),
-        (BROADCAST, "on" if state["broadcast_active"] else "off", "ITC broadcast active", "mdi:broadcast"),
-    ):
-        hass.states.async_set(entity_id, value, {**attrs, "friendly_name": name, "icon": icon})
+class SessionEntity:
+    _attr_should_poll = False
+
+    def __init__(self, manager, entity_id, name, icon, key):
+        self.manager = manager
+        self.entity_id = entity_id
+        self._attr_name = name
+        self._attr_icon = icon
+        self.key = key
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(self.manager.subscribe(self.async_write_ha_state))
+
+    @property
+    def extra_state_attributes(self):
+        state = self.manager.snapshot()
+        return {"revision": state["revision"], "session_id": state["session_id"]}
 
 
-@callback
-def async_register(hass):
-    """Publish global status and register integration power services."""
+class ITCSwitch(SessionEntity, SwitchEntity):
+    @property
+    def is_on(self):
+        return self.manager.phase != "off"
+
+    async def async_turn_on(self, **kwargs):
+        await set_power(self.hass, True)
+
+    async def async_turn_off(self, **kwargs):
+        await set_power(self.hass, False)
+
+
+class SessionSensor(SessionEntity, SensorEntity):
+    @property
+    def native_value(self):
+        state = self.manager.snapshot()
+        if self.key == "profile":
+            return (state["selection"] or {}).get("name") or "none"
+        return state.get(self.key) or "none"
+
+
+class SessionBinary(SessionEntity, BinarySensorEntity):
+    @property
+    def is_on(self):
+        return bool(self.manager.snapshot()[self.key])
+
+
+async def async_register(hass):
+    """Add real HA entities independent of equipment config entries."""
     manager = hass.data[KEY]
-    manager.subscribe(lambda: publish(hass))
-    publish(hass)
+    await hass.data[SWITCH_COMPONENT].async_add_entities([
+        ITCSwitch(manager, SWITCH, "ITC", "mdi:power", "enabled")])
+    await hass.data[SENSOR_COMPONENT].async_add_entities([
+        SessionSensor(manager, STATUS, "ITC status", "mdi:state-machine", "phase"),
+        SessionSensor(manager, ACTIVITY, "ITC active activity", "mdi:run", "activity"),
+        SessionSensor(manager, PROFILE, "ITC active profile", "mdi:account-cog", "profile")])
+    await hass.data[BINARY_COMPONENT].async_add_entities([
+        SessionBinary(manager, ACTIVE, "ITC session active", "mdi:timer", "active"),
+        SessionBinary(manager, BROADCAST, "ITC broadcast active", "mdi:broadcast", "broadcast_active")])
 
     async def turn_on(call: ServiceCall):
         await set_power(hass, True)
