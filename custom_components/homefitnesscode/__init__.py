@@ -63,8 +63,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
              if entry.data.get('profile') == 'wahoo_headwind'
              else HFCState(hass, entry))
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = state
-    if isinstance(state, HFCState):
+    if isinstance(state, (HFCState, AntTrainerState)):
         await state.workouts.async_prepare()
+    if isinstance(state, HFCState):
         await state.async_prepare_maintenance()
     platforms = ['sensor', 'binary_sensor'] if isinstance(state, AntHeartRateState) else PLATFORMS
     try:
