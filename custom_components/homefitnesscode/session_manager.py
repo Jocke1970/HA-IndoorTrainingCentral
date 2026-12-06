@@ -111,6 +111,13 @@ class SessionManager:
         self.session_id = self.selection = self.activity = self.error = None
         return self._advance("off")
 
+    def allows_connection(self, entry_id):
+        """Discovery uses passive advertisements; only selected entries connect."""
+        if self.phase not in {"preparation", "ready", "active", "paused"} or not self.selection:
+            return False
+        return entry_id in (self.selection["machine"], self.selection.get("heart_rate"),
+                            self.selection.get("fan"))
+
     def allows_recording(self, machine_id):
         return bool(self.selection and self.selection["machine"] == machine_id
                     and self.phase in {"ready", "active", "paused"})
