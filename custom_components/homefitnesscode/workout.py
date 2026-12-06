@@ -27,8 +27,15 @@ MAX_QUEUE = 5000
 KEEP_HISTORY = 20
 SCHEMA = 1
 
+DATA_CHANNELS = {"treadmill": ("00002acd",), "bike": ("00002ad2", "tacx_decoded", "ant_fec"), "rower": ("00002ad1",)}
+
+
+def data_frame(machine, characteristic):
+    return characteristic.lower().startswith(DATA_CHANNELS.get(machine, ()))
+
+
 METRICS = ("speed_kmh", "distance_km", "elapsed_s", "incline_percent",
-           "energy_kcal", "heart_rate_bpm", "power_w")
+           "energy_kcal", "heart_rate_bpm", "power_w", "cadence_rpm", "stroke_count", "stroke_rate_spm")
 
 
 class MetAccumulator:
@@ -100,6 +107,7 @@ def replay_session(path: Path) -> dict | None:
     """Derive a finished/incomplete workout from persisted wire frames."""
     met = MetAccumulator()
     started = None
+    machine = "treadmill"
     finished = None
     samples = 0
     external_hr = []
@@ -142,6 +150,7 @@ def replay_session(path: Path) -> dict | None:
                 continue  # power loss can truncate last line
             if row.get("type") == "session_start":
                 started = row
+                machine = row.get("machine_type", "treadmill")
             elif row.get("type") == "session_end":
                 finished = row
             elif row.get("type") == "heart_rate":
@@ -154,13 +163,13 @@ def replay_session(path: Path) -> dict | None:
                 decoded = row.get("decoded") or {}
                 if not isinstance(decoded, dict):
                     continue
-                if row.get("characteristic", "").lower().endswith("2acd-0000-1000-8000-00805f9b34fb"):
+                if data_frame(machine, row.get("characteristic", "")) and row.get("direction", "rx") == "rx":
                     samples += 1
                     if excluded(row):
                         met.previous = None
                         met.current = None
                         continue
-                    if started and row.get("direction") == "rx":
+                    if machine == "treadmill" and started and row.get("direction") == "rx":
                         try:
                             ts = datetime.fromisoformat(row["timestamp"])
                             if ts >= datetime.fromisoformat(started["timestamp"]):
@@ -174,7 +183,7 @@ def replay_session(path: Path) -> dict | None:
                         value = decoded.get(key)
                         if isinstance(value, (int, float)) and not isinstance(value, bool):
                             maxima[key] = max(maxima.get(key, 0), float(value))
-                    if (decoded.get("speed_kmh") or 0) > 0.2:
+                    if (decoded.get("speed_kmh") or 0) > 0.2 or (decoded.get("cadence_rpm") or 0) > 0 or (decoded.get("stroke_rate_spm") or 0) > 0:
                         last_movement = row.get("timestamp")
                     last_positive_time = row.get("timestamp")
     if started is None:
@@ -200,7 +209,11 @@ def replay_session(path: Path) -> dict | None:
     return {
         "id": path.stem,
         "device_name": started.get("device_name", ""),
-        "machine_type": "treadmill",
+        "machine_type": machine,
+        "activity": started.get("activity"),
+        "max_power_w": maxima.get("power_w"),
+        "max_cadence_rpm": maxima.get("cadence_rpm"),
+        "stroke_count": maxima.get("stroke_count"),
         "started_at": started.get("timestamp"),
         "ended_at": finished.get("timestamp") if finished else last_positive_time,
         "reason": finished.get("reason") if finished else "interrupted",
@@ -246,7 +259,7 @@ def _write_summary(raw: Path, profile: str = "native", retain_raw: bool = True) 
                 summary["session_name"] = old["session_name"]
         except (OSError, ValueError):
             pass
-    summary.setdefault("session_name", "Löpband")
+    summary.setdefault("session_name", {"bike": "Cykling", "rower": "Rodd"}.get(summary["machine_type"], "Löpband"))
     if summary.get("complete") and summary.get("elapsed_s", 0) > 0:
         try:
             summary["fit_file"] = export_fit(raw, summary, profile=profile).name
@@ -309,7 +322,9 @@ def _recover(directory: Path, profile: str = "native") -> list[dict]:
 class WorkoutJournal:
     """Per-device, nonblocking raw FTMS treadmill session recorder."""
 
-    def __init__(self, base: Path, entry_id: str, device_name: str):
+    def __init__(self, base: Path, entry_id: str, device_name: str, machine_type="treadmill"):
+        self.machine_type = machine_type
+        self.activity = None
         self.directory = Path(base) / safe_segment(entry_id)
         self.device_name = device_name
         self.history: list[dict] = []
@@ -320,7 +335,7 @@ class WorkoutJournal:
         self.active = False
         self.paused = False
         self.pause_pending = False
-        self.activity_monitor = ActivityMonitor()
+        self.activity_monitor = ActivityMonitor(machine_type if machine_type in DATA_CHANNELS else "treadmill")
         self.finalizing = False
         self.finalized_callback = None
         self.error: str | None = None
@@ -448,7 +463,8 @@ class WorkoutJournal:
         self._bytes_queued = 0
         self._enqueue(self.path, {"type": "session_start", "schema": SCHEMA,
                                   "timestamp": timestamp, "device_name": self.device_name,
-                                  "protocol": "ftms", "hr_source_id": self.hr_source_id,
+                                  "protocol": "ftms", "machine_type": self.machine_type, "activity": self.activity,
+                                  "hr_source_id": self.hr_source_id,
                                   "hr_source_name": self.hr_source_name})
         for frame in self._preroll:
             self._enqueue(self.path, frame)
@@ -470,10 +486,8 @@ class WorkoutJournal:
         if error is not None:
             frame["decode_error"] = str(error)[:160]
         values = decoded or {}
-        is_treadmill = (direction == "rx" and
-                        characteristic.lower().endswith("2acd-0000-1000-8000-00805f9b34fb"))
-        speed = float(values.get("speed_kmh") or 0) if is_treadmill else 0
-        moving = self.activity_monitor.observe(now, timestamp, values) if is_treadmill else None
+        is_data = direction == "rx" and data_frame(self.machine_type, characteristic)
+        moving = self.activity_monitor.observe(now, timestamp, values) if is_data else None
         if not self.active:
             self._preroll.append(frame)
             if moving is False:
@@ -482,7 +496,8 @@ class WorkoutJournal:
             # instantly create another session while belt is still moving.
             if moving is True and not self._await_stationary:
                 self._start(now, timestamp)
-                self._met.add(now, values)
+                if self.machine_type == "treadmill":
+                    self._met.add(now, values)
             return
         if self.path is None:
             return
@@ -494,8 +509,9 @@ class WorkoutJournal:
         if not self._enqueue(self.path, frame):
             self.close("write_queue_full")
             return
-        if is_treadmill:
-            self._met.add(now, values)
+        if is_data:
+            if self.machine_type == "treadmill":
+                self._met.add(now, values)
             for key in METRICS:
                 v = values.get(key)
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
