@@ -289,6 +289,7 @@ class Transport:
         values = {"speed_kmh": round(data.speed * 3.6, 2)} if data.speed is not None else {}
         if data.heart_rate is not None:
             values["heart_rate_bpm"] = data.heart_rate
+        self._capture('rx', 'tacx_decoded', decoded=values, protocol='tacx_fec')
         self.on_data(values)
 
     def _tacx_specific(self, data) -> None:
@@ -297,6 +298,7 @@ class Transport:
             values["power_w"] = data.instantaneous_power
         if data.instantaneous_cadence is not None and data.instantaneous_cadence != 0xFF:
             values["cadence_rpm"] = data.instantaneous_cadence
+        self._capture('rx', 'tacx_decoded', decoded=values, protocol='tacx_fec')
         self.on_data(values)
 
     async def _write(self, payload: bytes, *, need_arm: bool = True) -> None:
