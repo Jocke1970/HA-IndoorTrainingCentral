@@ -1,7 +1,7 @@
 """Training preparation profiles; no runtime control or broadcasting."""
 import asyncio
 from uuid import uuid4
-import probatio
+import voluptuous
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from homeassistant.helpers.storage import Store
@@ -48,10 +48,10 @@ def edit_profiles(data, action, msg, devices):
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({
-    probatio.Required("type"): "homefitnesscode/training_profiles",
-    probatio.Required("action"): str,
-    probatio.Optional("profile_id"): str,
-    probatio.Optional("profile"): dict,
+    voluptuous.Required("type"): "homefitnesscode/training_profiles",
+    voluptuous.Required("action"): str,
+    voluptuous.Optional("profile_id"): str,
+    voluptuous.Optional("profile"): dict,
 })
 @websocket_api.async_response
 async def ws_profiles(hass, connection, msg):
