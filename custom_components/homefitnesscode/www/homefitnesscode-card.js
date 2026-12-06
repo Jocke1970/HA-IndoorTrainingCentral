@@ -175,6 +175,7 @@
       ":host{display:block;color:var(--primary-text-color);container-type:inline-size}",
       "ha-card{border-radius:16px;overflow:hidden}",
       ".root{padding:20px;display:grid;gap:14px}",
+      ".root button.itc-green{background:#21853e;color:white;border-color:#21853e}.root button.itc-red{background:#b93232;color:white;border-color:#b93232}.root button:disabled{opacity:.55}.itc-device{display:flex;align-items:center;gap:10px;padding:8px 0}.itc-device span{flex:1;min-width:0}.itc-device small{display:block;color:var(--secondary-text-color);font-weight:400}.itc-device.disconnected{color:var(--disabled-text-color,#888)}.itc-device.disconnected strong{font-weight:400}.itc-device.connected{color:var(--primary-text-color);font-weight:700}.itc-device.connected .itc-link{color:var(--success-color,#21853e)}.itc-pending{color:var(--primary-color);font-weight:600}",
       ".head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}",
       ".device-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:9px}",
       ".device-tab{display:flex;align-items:flex-start;gap:9px;text-align:left;min-width:0;padding:12px;border:1px solid var(--divider-color);border-radius:11px;background:var(--card-background-color);transition:border-color .15s,background .15s}",
@@ -380,6 +381,11 @@
       this.paintWorkout();
       this.signature=key+':'+type+':'+this.visibleDeviceIds(groups).join(',')+':'+Object.keys(groups[key]||{}).sort().join(',')+':'+this.fans().map(([id])=>id).join(',');
     }
+    protocolLabel(d){return d.profile?.startsWith("ant_")||d.protocol==="ant"?"ANT+":d.profile==="tacx_fec"?"BLE · FE-C":"Bluetooth";}
+    deviceLine(d){
+      const icons={bike:"mdi:bike",rower:"mdi:rowing",treadmill:"mdi:treadmill",heart_rate_monitor:"mdi:heart-pulse",headwind:"mdi:fan"};
+      return '<div class="itc-device '+(d.connected?'connected':'disconnected')+'"><ha-icon icon="'+(icons[d.machine]||"mdi:devices")+'"></ha-icon><span><strong>'+esc(d.name)+'</strong><small>'+esc(this.protocolLabel(d))+' · '+(d.disabled?'Inaktiverad':d.connected?'Ansluten':'Frånkopplad')+'</small></span><ha-icon class="itc-link" icon="'+(d.connected?'mdi:check-circle':'mdi:link-off')+'"></ha-icon></div>';
+    }
     paintDeviceManager(){
       const host=this.shadowRoot?.querySelector('[data-device-manager-content]');
       if(!host)return;
@@ -387,10 +393,10 @@
       const results=this._deviceResults||[];
       const busy=!!this._deviceBusy;
       const errors={ant_busy:"ANT+-mottagaren används. Avsluta passet och inaktivera befintliga ANT+-poster före sökning.",ant_usb_error:"USB-fel. Kontrollera HA-loggen."};
-      host.innerHTML='<div class="actions"><button data-dm-scan="all" '+(busy?'disabled':'')+'>Sök alla</button><button data-dm-scan="ble" '+(busy?'disabled':'')+'>Bluetooth</button><button data-dm-scan="ant" '+(busy?'disabled':'')+'>ANT+</button><button data-dm-refresh '+(busy?'disabled':'')+'>Uppdatera</button></div>'+
+      host.innerHTML='<div class="actions"><button data-dm-scan="all" '+(busy?'disabled':'')+'><ha-icon icon="mdi:magnify"></ha-icon></button><button title="Sök Bluetooth" aria-label="Sök Bluetooth" data-dm-scan="ble" '+(busy?'disabled':'')+'><ha-icon icon="mdi:bluetooth"></ha-icon></button><button title="Sök ANT+" aria-label="Sök ANT+" data-dm-scan="ant" '+(busy?'disabled':'')+'><ha-icon icon="mdi:antenna"></ha-icon></button><button data-dm-refresh '+(busy?'disabled':'')+'>Uppdatera</button></div>'+
         '<p class="note" role="status">'+esc(this._deviceMessage||"Aktivera utrustningen före sökning. Endast administratörer kan lägga till enheter.")+'</p>'+
         '<h3>Registrerade enheter</h3>'+
-        (inventory.length?inventory.map(d=>'<div class="panel"><div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.profile)+' · '+(d.disabled?'Inaktiverad':d.connected?'Ansluten':'Frånkopplad')+(this._selectedDevice===d.entry_id?' · Vald':'')+'</span></div><div class="actions"><button data-dm-select="'+esc(d.entry_id)+'" '+(busy||d.disabled||!this.visibleDeviceIds(this.collect()).includes(d.entry_id)?'disabled':'')+'>Välj</button><button data-dm-rename="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>Byt namn</button><button data-dm-enable="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>'+(d.disabled?'Aktivera':'Inaktivera')+'</button>'+(["bike","rower","treadmill","auto"].includes(d.machine)?'<button data-dm-limits="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>Styrgränser</button>':'')+'</div></div>').join(""):'<p class="note">Inga enheter att visa.</p>')+
+        (inventory.length?inventory.map(d=>'<div class="panel">'+this.deviceLine(d)+'<div class="actions"><button data-dm-select="'+esc(d.entry_id)+'" '+(busy||d.disabled||!this.visibleDeviceIds(this.collect()).includes(d.entry_id)?'disabled':'')+'>Välj</button><button data-dm-rename="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>Byt namn</button><button class="'+(d.disabled?'itc-green':'itc-red')+'" data-dm-enable="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>'+(d.disabled?'Aktivera':'Inaktivera')+'</button>'+(["bike","rower","treadmill","auto"].includes(d.machine)?'<button data-dm-limits="'+esc(d.entry_id)+'" '+(busy?'disabled':'')+'>Styrgränser</button>':'')+'</div></div>').join(""):'<p class="note">Inga enheter att visa.</p>')+
         '<h3>Upptäckta enheter</h3>'+
         (results.length?results.map((d,i)=>'<div class="fan-line"><span>'+esc(d.name)+' · '+esc(d.protocol.toUpperCase())+'</span><button data-dm-add="'+i+'" '+(busy?'disabled':'')+'>Lägg till</button></div>').join(""):'<p class="note">Inga nya enheter att visa.</p>')+
         (this._deviceAntError?'<p class="note">'+esc(errors[this._deviceAntError]||this._deviceAntError)+'</p>':'')+
@@ -558,23 +564,27 @@
     async sessionAction(action,extra={}){
       if(this._sessionBusy||!this.h?.callWS)return;
       this._sessionBusy=true;
+      this._sessionPending=action;
+      if(action!=="status"){this.signature="";this.draw();}
       try{
         const result=await this.h.callWS({type:"homefitnesscode/session",action,...(action==="status"?{}:{revision:this._session?.revision}),...extra});
         const changed=this._session?.revision!==result.revision||this._session?.phase!==result.phase;
         const previous=this._session?.phase;
         this._session=result;
+        if(action==="prepare"){this._equipmentEditing=false;this._managerOpen=false;this._profilesOpen=false;}
+        if(action==="on"){this._equipmentEditing=true;}
         if(result.phase==="off"&&previous&&previous!=="off"){this._historyKey=result.selection?.machine||this.chosen;this.currentView="training";void this.exitDisplayMode();}
         if(result.phase==="ready"&&previous!=="ready"){this.currentView="training";this._managerOpen=false;this._profilesOpen=false;this.fanSelected=result.selection?.fan||null;}
         if(action!=="status")this._sessionError="";
         if(changed||action!=="status")this.signature="";
       }catch(err){this._sessionError=err?.message||String(err);}
-      finally{this._sessionBusy=false;this.draw();}
+      finally{this._sessionBusy=false;this._sessionPending=null;this.signature="";this.draw();}
     }
     preparationView(){
       const session=this._session,phase=session?.phase||"loading";
       const devices=session?.devices||[];
       const draft=this._sessionDraft??={name:"Träningspass",machine:"",heart_rate:"auto",fan:null,broadcast:{enabled:false,services:["ftms"],control:"read_only"}};
-      const choices=(kinds)=>devices.filter(d=>!d.disabled&&kinds.includes(d.machine)).map(d=>[d.entry_id,d.name+" · "+d.profile+(d.connected?" · Ansluten":"")]);
+      const choices=(kinds)=>devices.filter(d=>!d.disabled&&kinds.includes(d.machine)).map(d=>[d.entry_id,d.name+" · "+this.protocolLabel(d)+(d.connected?" · ✓ Ansluten":" · Frånkopplad")]);
       const field=(key,label,items,value)=>'<label class="target">'+label+'<select data-session-field="'+key+'">'+items.map(([id,n])=>'<option value="'+esc(id)+'" '+(id===value?'selected':'')+'>'+esc(n)+'</option>').join("")+'</select></label>';
       let content="";
       if(phase==="loading")content='<p class="note">Hämtar ITC-status…</p><button data-session-action="status">Uppdatera</button>';
@@ -584,14 +594,19 @@
           '<div class="workout-note" data-workout-status></div><div class="workout-history" data-workout-history></div></details>';
       }
       else if(phase==="discovery"||phase==="preparation"){
-        content='<section class="panel"><h3>1 · Utrustning</h3>'+
+        const pending=this._sessionPending==="prepare";
+        const editing=phase==="discovery"||this._equipmentEditing||pending;
+        const selected=session.selection||{};
+        const chosenDevices=devices.filter(d=>[selected.machine,selected.heart_rate,selected.fan,...(selected.auto_hr_entries||[])].includes(d.entry_id));
+        content=editing?'<section class="panel"><h3>1 · Utrustning</h3>'+
           field("machine","Träningsmaskin",[["","Välj maskin"],...choices(["bike","rower","treadmill"])],draft.machine)+
           field("heart_rate","Pulskälla",[["auto","Automatiskt"],["none","Ingen"],...choices(["heart_rate_monitor"])],draft.heart_rate)+
           field("fan","Tillbehör",[["","Ingen fläkt"],...choices(["headwind"])],draft.fan||"")+
-          '<div class="actions"><button data-session-action="prepare">Anslut vald utrustning</button><button data-session-action="status">Uppdatera status</button></div></section>'+
+          '<div class="actions"><button class="itc-green" data-session-action="prepare" '+(pending||!draft.machine?'disabled':'')+'>'+(pending?'Ansluter…':'Anslut vald utrustning')+'</button></div>'+(pending?'<p role="status" class="itc-pending">Ansluter valda enheter…</p>':'')+'</section>'+
           '<details class="panel" data-device-manager'+(this._managerOpen?' open':'')+'><summary>Sök och administrera utrustning</summary><div data-device-manager-content></div></details>'+
-          '<details class="panel" data-training-profiles'+(this._profilesOpen?' open':'')+'><summary>Träningsprofiler</summary><div data-profile-content></div></details>';
-        if(phase==="preparation"){
+          '<details class="panel" data-training-profiles'+(this._profilesOpen?' open':'')+'><summary>Träningsprofiler</summary><div data-profile-content></div></details>':
+          '<section class="panel"><div class="head"><h3>Vald utrustning</h3><button data-edit-equipment><ha-icon icon="mdi:pencil"></ha-icon> Ändra</button></div>'+chosenDevices.map(d=>this.deviceLine(d)).join("")+'</section>';
+        if(phase==="preparation"&&!editing){
           const selected=session.selection||{};
           const machine=devices.find(d=>d.entry_id===selected.machine);
           const activities=session.activities?.[selected.machine_type]||[];
@@ -599,17 +614,19 @@
           content+='<section class="panel"><h3>2 · Broadcast</h3><p class="note">Av · Virtual Fitness Bridge är ännu inte tillgänglig.</p></section>'+
             '<section class="panel"><h3>3 · Aktivitet</h3>'+field("activity","Aktivitet",activities.map(a=>[a,names[a]||a]),draft.activity||activities[0])+
             '<p class="note">'+esc(machine?.connected?"Maskinen är ansluten.":"Väntar på vald maskin.")+'</p>'+
-            '<button data-session-action="ready" '+(!session.runtime_available||!machine?.connected?'disabled':'')+'>Öppna träningsdisplay</button>'+
+            '<button class="itc-green" data-session-action="ready" '+(!session.runtime_available||!machine?.connected||this._sessionBusy&&this._sessionPending!=="status"?'disabled':'')+'><ha-icon icon="mdi:play"></ha-icon> Starta träningspass</button>'+
             (!session.runtime_available?'<p class="note">Aktivitetsstart är spärrad tills inspelning och avslut är inkopplade.</p>':'')+'</section>';
         }
       }else content='<p class="note">'+esc(phase==="save_error"?session.error||"Sparfel":phase)+'</p>'+(phase==="save_error"?'<button data-session-action="retry_save">Försök spara igen</button>':"");
       this.shadowRoot.innerHTML='<style>'+this.styleText()+'</style><ha-card><div class="root"><header class="head"><div><div class="kicker">HA-INDOORTRAININGCENTRAL</div><strong>'+esc(phase.toUpperCase())+'</strong></div>'+
-        (phase==="loading"?'':'<button data-session-action="'+(phase==="off"?'on':'off')+'" '+(["active","paused","finalizing","save_error"].includes(phase)?'disabled':'')+'>'+(phase==="off"?'⏻ På':'⏻ Av')+'</button>')+'</header>'+
+        (phase==="loading"?'':'<button class="itc-power '+(phase==="off"?'':'itc-green')+'" data-session-action="'+(phase==="off"?'on':'off')+'" '+(["active","paused","finalizing","save_error"].includes(phase)?'disabled':'')+'>'+(phase==="off"?'⏻ På':'⏻ Av')+'</button>')+'</header>'+
         '<p class="note" role="status">'+esc(this._sessionError||"")+'</p>'+content+'</div></ha-card>';
       this.shadowRoot.querySelectorAll('[data-session-field]').forEach(el=>el.addEventListener('change',()=>{
         if(el.dataset.sessionField==="history"){this._historyKey=el.value;this.chosen=el.value||null;this.paintWorkout();void this.refreshWorkout();return;}
         draft[el.dataset.sessionField]=el.value||null;
+        const connect=this.shadowRoot.querySelector('[data-session-action="prepare"]');if(connect)connect.disabled=!draft.machine||this._sessionPending==="prepare";
       }));
+      this.shadowRoot.querySelector('[data-edit-equipment]')?.addEventListener('click',()=>{this._equipmentEditing=true;this.signature="";this.draw();});
       this.shadowRoot.querySelector('[data-off-history]')?.addEventListener('toggle',e=>{this._historyOpen=e.target.open;if(e.target.open){this.chosen=this._historyKey||null;this.paintWorkout();void this.refreshWorkout();}});
       if(phase==="off"&&this._historyOpen){this.chosen=this._historyKey||null;this.paintWorkout();}
       this.shadowRoot.querySelectorAll('[data-session-action]').forEach(el=>el.addEventListener('click',()=>{
