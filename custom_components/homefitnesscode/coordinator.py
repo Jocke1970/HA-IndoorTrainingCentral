@@ -16,7 +16,7 @@ from .transport import Transport
 from .session_manager import KEY, connection_allowed, control_allowed
 from .capture import ProtocolCapture
 from .workout import WorkoutJournal
-from .session_runtime import observe_journal, journal_finalized
+from .session_runtime import observe_journal, journal_finalized, select_session_hr
 from .entity_catalog import inferred_machine
 from .activity import observed_session_status, ActivityMonitor
 from .maintenance import Maintenance
@@ -89,7 +89,7 @@ class HFCState(DataUpdateCoordinator[dict[str, Any]]):
             return
         journal = self.workouts
         if not journal.active and direction == 'rx':
-            self.select_hr_source()
+            select_session_hr(self)
         journal.on_frame(direction, characteristic, payload, **kwargs)
         observe_journal(self)
 
