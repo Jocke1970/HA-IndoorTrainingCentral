@@ -118,9 +118,21 @@ class SessionManager:
         return entry_id in (self.selection["machine"], self.selection.get("heart_rate"),
                             self.selection.get("fan"))
 
+    def allows_control(self, entry_id):
+        return self.allows_connection(entry_id) and self.phase in {"ready", "active", "paused"}
+
     def allows_recording(self, machine_id):
         return bool(self.selection and self.selection["machine"] == machine_id
                     and self.phase in {"ready", "active", "paused"})
 
     def allows_configuration(self):
         return self.phase in {"off", "discovery", "preparation", "ready"}
+
+def connection_allowed(hass, entry_id):
+    manager = hass.data.get(KEY)
+    return bool(manager and manager.allows_connection(entry_id))
+
+
+def control_allowed(hass, entry_id):
+    manager = hass.data.get(KEY)
+    return bool(manager and manager.allows_control(entry_id))
