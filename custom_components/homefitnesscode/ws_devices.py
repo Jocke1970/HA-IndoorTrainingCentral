@@ -1,7 +1,7 @@
 """Admin-only device discovery and registration via the existing config flow."""
 import asyncio
 import math
-import probatio
+import voluptuous
 from homeassistant.components import bluetooth, websocket_api
 from homeassistant.core import callback
 from homeassistant.config_entries import ConfigEntryDisabler
@@ -58,14 +58,14 @@ def inventory(hass):
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({
-    probatio.Required("type"): "homefitnesscode/devices",
-    probatio.Required("action"): str,
-    probatio.Optional("protocol"): str,
-    probatio.Optional("key"): str,
-    probatio.Optional("name"): str,
-    probatio.Optional("entry_id"): str,
-    probatio.Optional("enabled"): bool,
-    probatio.Optional("limits"): dict,
+    voluptuous.Required("type"): "homefitnesscode/devices",
+    voluptuous.Required("action"): str,
+    voluptuous.Optional("protocol"): str,
+    voluptuous.Optional("key"): str,
+    voluptuous.Optional("name"): str,
+    voluptuous.Optional("entry_id"): str,
+    voluptuous.Optional("enabled"): bool,
+    voluptuous.Optional("limits"): dict,
 })
 @websocket_api.async_response
 async def ws_devices(hass, connection, msg):
